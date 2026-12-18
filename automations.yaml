@@ -1,0 +1,945 @@
+- id: '1754918552952'
+  alias: ALARM! Протечка
+  description: ''
+  triggers:
+  - device_id: c14c8ca6d3a36e45c6d5362bda251a00
+    domain: zwave_js
+    type: event.notification.notification
+    command_class: 113
+    trigger: device
+  conditions: []
+  actions:
+  - action: wake_on_lan.send_magic_packet
+    metadata: {}
+    data:
+      broadcast_port: 9
+      mac: b4:b2:91:ee:7c:cc
+    enabled: false
+  - action: notify.notify
+    metadata: {}
+    data:
+      message: Протечка
+      title: Протечка
+  - device_id: 73cc36812b4ae50f729a6445a6e33de0
+    domain: mobile_app
+    type: notify
+    message: Протечка
+    title: Протечка
+  - action: notify.mobile_app_iphone_james
+    metadata: {}
+    data:
+      message: ALARM! Протечка
+  mode: single
+- id: '1762699559323'
+  alias: iphone James покинул зону HomeAssistant
+  description: ''
+  triggers:
+  - device_id: 73cc36812b4ae50f729a6445a6e33de0
+    domain: device_tracker
+    entity_id: 7ed6236631e4dfac813377e043c445c5
+    type: leaves
+    trigger: device
+    zone: zone.home
+  conditions: []
+  actions:
+  - action: notify.mobile_app_iphone_james
+    metadata: {}
+    data:
+      message: iphone James покинул зону HomeAssistant
+  mode: single
+- id: '1765052900195'
+  alias: persistent_notification_clear_pwned
+  description: ''
+  triggers:
+  - event_type: call_service
+    event_data:
+      domain: persistent_notification
+      service: create
+    trigger: event
+  conditions:
+  - condition: template
+    value_template: '{{ ''supervisor_issue_pwned'' in trigger.event.data.service_data.notification_id
+      }}
+
+      '
+  actions:
+  - data:
+      notification_id: '{{ trigger.event.data.service_data.notification_id }}
+
+        '
+    action: persistent_notification.dismiss
+  - data:
+      title: Dismissed notification
+      message: '{{ trigger.event.data.service_data.notification_id }}
+
+        '
+    action: persistent_notification.create
+  mode: parallel
+- id: '1765143808994'
+  alias: "\U0001F6E1️ Защита от перегрева чипов ASIC.chip"
+  description: Выключает ASIC, если температура чипов превысила порог
+  triggers:
+  - entity_id:
+    - sensor.whatsminer_192_168_1_39_chip_temperature_max
+    above: 75
+    for:
+      minutes: 1
+    trigger: numeric_state
+  conditions:
+  - condition: state
+    entity_id: switch.whatsminer_power
+    state: 'on'
+  actions:
+  - target:
+      entity_id: switch.whatsminer_192_168_1_39_power
+    action: switch.turn_off
+  - data:
+      title: ⚠️ ASIC выключен из-за перегрева
+      message: Температура чипов достигла {{ states('sensor.whatsminer_192_168_1_39_chip_temperature_max')
+        }}°C
+    action: notify.mobile_app_iphone_james
+  - data:
+      title: ⚠️ ASIC выключен из-за перегрева
+      message: Температура чипов достигла {{ states('sensor.whatsminer_192_168_1_39_chip_temperature_max')
+        }}°C
+    action: notify.persistent_notification
+  - data:
+      title: ⚠️ ASIC выключен из-за перегрева
+      message: Температура чипов достигла {{ states('sensor.whatsminer_192_168_1_39_chip_temperature_max')
+        }}°C
+    action: notify.lg_webos_tv_oled55a2rla
+  mode: single
+- id: '1765635927161'
+  alias: "\U0001F6E1️ Защита от перегрева блока питания ASIC.PSU"
+  description: Выключает ASIC, если температура блока питания превысила 55С
+  triggers:
+  - entity_id:
+    - sensor.whatsminer_192_168_1_39_psu_temperature
+    above: 60
+    for:
+      minutes: 1
+    trigger: numeric_state
+  conditions:
+  - condition: state
+    entity_id: switch.whatsminer_power
+    state: 'on'
+  actions:
+  - target:
+      entity_id: switch.whatsminer_192_168_1_39_power
+    action: switch.turn_off
+  - data:
+      title: ⚠️ ASIC выключен из-за перегрева
+      message: Температура чипов достигла {{ states('sensor.whatsminer_192_168_1_39_chip_temperature_max')
+        }}°C
+    action: notify.mobile_app_iphone_james
+  - data:
+      title: ⚠️ ASIC выключен из-за перегрева
+      message: Температура чипов достигла {{ states('sensor.whatsminer_192_168_1_39_chip_temperature_max')
+        }}°C
+    action: notify.persistent_notification
+  - data:
+      title: ⚠️ ASIC выключен из-за перегрева
+      message: Температура чипов достигла {{ states('sensor.whatsminer_192_168_1_39_chip_temperature_max')
+        }}°C
+    action: notify.lg_webos_tv_oled55a2rla
+  mode: single
+- id: asic_full_start
+  alias: Включение ASIC с предпусковой подготовкой
+  description: Включает насосы ТП и криптокотла, ждёт их стабилизации и только затем
+    включает ASIC
+  triggers:
+  - entity_id:
+    - binary_sensor.192_168_1_39
+    to:
+    - 'on'
+    trigger: state
+  conditions: []
+  actions:
+  - target:
+      entity_id:
+      - switch.nasos_teplogo_pola
+      - switch.kriptokotel_nasos
+    action: switch.turn_on
+  - delay:
+      minutes: 1
+  - condition: state
+    entity_id: switch.nasos_teplogo_pola
+    state: 'on'
+  - condition: state
+    entity_id: switch.kriptokotel_nasos
+    state: 'on'
+  - target:
+      entity_id: switch.whatsminer_power_control
+    action: switch.turn_on
+  - action: notify.persistent_notification
+    metadata: {}
+    data:
+      message: Включение ASIC с предпусковой подготовкой
+      title: Включение ASIC с предпусковой подготовкой
+  mode: single
+- id: asic_full_stop
+  alias: Выключение ASIC — безопасное (по температуре)
+  description: 'Проверяет: chip_temp ≈ 0°C и psu_temp < 40°C → отправляет power.off,
+    ждёт 5 мин, затем выключает насосы.'
+  triggers:
+  - trigger: time
+    at: '21:00:00'
+    weekday:
+    - mon
+    - tue
+    - wed
+    - thu
+    - fri
+    - sat
+    - sun
+  conditions:
+  - condition: state
+    entity_id: binary_sensor.192_168_1_39
+    state: 'on'
+    for:
+      minutes: 1
+  actions:
+  - target:
+      entity_id: switch.whatsminer_power_control
+    action: switch.turn_off
+    data: {}
+  - delay:
+      hours: 0
+      minutes: 1
+      seconds: 0
+      milliseconds: 0
+  - alias: ASIC выключен (Power == Off)
+    condition: template
+    value_template: '{% set power = states(''sensor.whatsminer_power_state'') | string
+      %}  {{ power != "on" }}'
+  - delay:
+      hours: 0
+      minutes: 20
+      seconds: 0
+      milliseconds: 0
+  - alias: Чип остановлен и PSU прохладен
+    condition: template
+    value_template: '{% set chip_temp = states(''sensor.whatsminer_192_168_1_39_chip_temperature_max'')
+      | float(999) %} {% set psu_temp  = states(''sensor.whatsminer_192_168_1_39_psu_temperature'')  |
+      float(999) %} {{ chip_temp | round(0) == 0 and psu_temp < 40 }}
+
+      '
+  - target:
+      entity_id:
+      - switch.nasos_teplogo_pola
+      - switch.kriptokotel_nasos
+    action: switch.turn_off
+    data: {}
+  - action: notify.lg_webos_tv_oled55a2rla
+    metadata: {}
+    data:
+      message: 'COMPLETED! Выключение ASIC — безопасное (по температуре) Насосы выключены,
+        ASIC в режиме ожидания. '
+      title: COMPLETED! Выключение ASIC — безопасное (по температуре)
+  - action: notify.mobile_app_iphone_james
+    metadata: {}
+    data:
+      message: COMPLETED! Выключение ASIC — безопасное (по температуре)
+      title: COMPLETED! Выключение ASIC — безопасное (по температуре)
+  - action: notify.persistent_notification
+    metadata: {}
+    data:
+      message: Выключение ASIC — безопасное (по температуре)
+      title: Выключение ASIC — безопасное (по температуре)
+  mode: single
+- id: asic_restore_after_power_loss
+  alias: ⚡ Восстановление ASIC после сбоя питания
+  description: 'Запускает процедуру включения ASIC, только если: - ASIC и оба насоса
+    выключены >30 сек, Power_Control - ON, - с момента последнего запуска прошло >10
+    мин. Не срабатывает при ручном выключении, перезагрузке HA или потере сети.'
+  triggers:
+  - entity_id:
+    - sensor.whatsminer_power_state
+    to:
+    - 'off'
+    for:
+      hours: 0
+      minutes: 1
+      seconds: 0
+    trigger: state
+    from:
+    - unavailable
+  - device_id: 9791c39a230f17a5ccadd9477dd47807
+    domain: zwave_js
+    type: state.node_status
+    entity_id: f12a68e3c9ac509dcaf2aee9226a0358
+    trigger: device
+    from: dead
+    to: alive
+    for:
+      hours: 0
+      minutes: 1
+      seconds: 0
+  conditions:
+  - condition: state
+    entity_id: switch.whatsminer_power_control
+    state: 'on'
+  - condition: state
+    entity_id: switch.nasos_teplogo_pola
+    state:
+    - 'off'
+    for:
+      seconds: 30
+    enabled: false
+  - condition: state
+    entity_id: switch.kriptokotel_nasos
+    state:
+    - 'off'
+    for:
+      seconds: 30
+    enabled: false
+  - condition: template
+    value_template: '{% set last = state_attr(''automation.vkliuchenie_asic_s_predpuskovoi_podgotovkoi'',
+      ''last_triggered'') %} {{ not last or (as_timestamp(now()) - as_timestamp(last))
+      > 600 }}
+
+      '
+  actions:
+  - data: {}
+    target:
+      entity_id:
+      - automation.vkliuchenie_asic_s_predpuskovoi_podgotovkoi
+    action: automation.trigger
+  - action: notify.persistent_notification
+    metadata: {}
+    data:
+      message: ☀️ Установка дневного лимита мощности ASIC (6:00–21:00)
+      title: ☀️ Установка дневного лимита мощности ASIC (6:00–21:00)
+  mode: single
+- id: '1766684262024'
+  alias: "\U0001F321️ Установка лимита мощности ASIC ночью (2000 Вт)"
+  description: С 21:00 до 8:00 устанавливает лимит мощности ASIC = 2000 Вт. Для использования
+    вместо полного выключения при низкой температуре.
+  triggers:
+  - at: '21:15:00'
+    trigger: time
+  conditions:
+  - condition: state
+    entity_id: sensor.whatsminer_power_state
+    state:
+    - 'on'
+  actions:
+  - device_id: 3738be341a578fb8e8e321f63633646f
+    domain: select
+    entity_id: ddb77001e1923f0e45c612b19713ab5d
+    type: select_option
+    option: low
+  - delay:
+      hours: 0
+      minutes: 0
+      seconds: 30
+      milliseconds: 0
+  - alias: Установить лимит 2000 Вт
+    data:
+      value: 2000
+    action: number.set_value
+    target:
+      entity_id:
+      - number.whatsminer_192_168_1_39_power_limit_set
+  - data:
+      title: "\U0001F321️ Лимит мощности: 2000 Вт"
+      message: Установлен ночной лимит мощности ASIC = 2000 Вт (с 21:00 до 8:00).
+    action: notify.notify
+  - action: notify.lg_webos_tv_oled55a2rla
+    data:
+      message: Установлен ночной лимит мощности ASIC = 2000 Вт (с 21:00 до 8:00).
+      title: "\U0001F321️ Лимит мощности: 2000 Вт"
+  - action: notify.persistent_notification
+    metadata: {}
+    data:
+      message: "\U0001F321️ Установка лимита мощности ASIC ночью (2000 Вт)"
+      title: "\U0001F321️ Установка лимита мощности ASIC ночью (2000 Вт)"
+  mode: single
+- id: '1766685188517'
+  alias: "\U0001F319 Переключение ночного режима ASIC по прогнозу погоды"
+  description: В 20:50 проверяет прогноз температуры на вечер. Если < -2°C → отключает
+    выключение, включает лимит 2000 Вт. Иначе — включает выключение, отключает лимит.
+  triggers:
+  - at: '20:50:00'
+    trigger: time
+  conditions:
+  - condition: numeric_state
+    entity_id: weather.forecast_home_assistant
+    below: 10
+    value_template: '{% set forecast_temp = temperature %}'
+    enabled: false
+  actions:
+  - variables:
+      current_temp: '{{ state_attr(''weather.forecast_home_assistant'', ''temperature'')
+        | float(-99) | round(2) }}'
+  - condition: template
+    value_template: '{{ current_temp != -99 }}'
+  - choose:
+    - conditions:
+      - condition: template
+        value_template: '{{ current_temp < 15 }}'
+      sequence:
+      - target:
+          entity_id: automation.vykliuchenie_asic_bezopasnoe_po_temperature
+        action: automation.turn_off
+        data:
+          stop_actions: true
+      - target:
+          entity_id:
+          - automation.ustanovka_nochnogo_limita_moshchnosti_asic_v_zavisimosti_ot_prognoza_pogody
+        action: automation.turn_on
+        data: {}
+      - action: notify.lg_webos_tv_oled55a2rla
+        metadata: {}
+        data:
+          title: '"❄️ Лимит 2000 Вт"'
+          message: '"❄️ Лимит 2000 Вт" "Текущая температура на улице: {{ current_temp
+            | round(2) }}°C"'
+      - action: notify.mobile_app_iphone_james
+        metadata: {}
+        data:
+          title: '"❄️ Лимит 2000 Вт"'
+          message: '"❄️ Лимит 2000 Вт" "Текущая температура на улице: {{ current_temp
+            | round(2) }}°C"'
+      - action: notify.persistent_notification
+        metadata: {}
+        data:
+          message: '"Текущая температура на улице: {{ current_temp | round(2) }}°C"'
+          title: '"❄️ Лимит 2000 Вт"'
+    - conditions:
+      - condition: template
+        value_template: '{{ current_temp >= 15 }}'
+      sequence:
+      - target:
+          entity_id: automation.vykliuchenie_asic_bezopasnoe_po_temperature
+        action: automation.turn_on
+        data: {}
+      - action: automation.turn_off
+        data:
+          stop_actions: true
+        target:
+          entity_id: automation.ustanovka_limita_moshchnosti_asic_nochiu_2000_vt
+      - action: notify.mobile_app_iphone_james
+        metadata: {}
+        data:
+          title: "\"\U0001F319 Выключение ASIC\""
+          message: "\"\U0001F319 Выключение ASIC\" \"Текущая температура на улице:
+            {{ current_temp | round(2) }}°C\""
+      - action: notify.lg_webos_tv_oled55a2rla
+        metadata: {}
+        data:
+          title: "\"\U0001F319 Выключение ASIC\""
+          message: "\"\U0001F319 Выключение ASIC\" \"Текущая температура на улице:
+            {{ current_temp | round(2) }}°C\""
+      - action: notify.persistent_notification
+        metadata: {}
+        data:
+          message: '"Текущая температура на улице: {{ current_temp | round (2) }}°C"'
+          title: "\"\U0001F319 Выключение ASIC\""
+  mode: single
+- &id001
+  id: reduce_power_on_frequent_power_errors
+  alias: "\U0001F4C9 Снижение мощности при частых ошибках питания"
+  description: Срабатывает при изменении истории ошибок. Если ≥5 критических power-ошибок
+    за 30 минут — снижает мощность (до 2000Вт макс) или выключает на 15 мин(снижать
+    некуда).
+  triggers:
+  - entity_id: sensor.whatsminer_error_history
+    trigger: state
+  conditions:
+  - condition: state
+    entity_id: switch.whatsminer_power_control
+    state: 'on'
+    for:
+      minutes: 5
+  - condition: numeric_state
+    entity_id: number.whatsminer_192_168_1_39_power_limit
+    above: 0
+  actions:
+  - alias: Подсчёт ошибок питания за 60 минут
+    variables:
+      power_errors: '{% set hist = state_attr(''sensor.whatsminer_error_history'',
+        ''history'') | default([]) %} {% set cutoff = now().timestamp() - 3600 %}
+        {{ hist | selectattr(''category'', ''=='', ''power'') | selectattr(''critical'',
+        ''=='', true) | selectattr(''timestamp'', ''>='', cutoff) | list | length
+        }}
+
+        '
+  - condition: template
+    value_template: '{{ power_errors >= 5 }}'
+  - alias: Получить текущий лимит мощности
+    variables:
+      current_power: '{{ states(''number.whatsminer_192_168_1_39_power_limit_set'')
+        | float(0) }}'
+  - choose:
+    - conditions:
+      - condition: template
+        value_template: '{{ (current_power | float(0)) > 0 and (current_power | float(0))
+          <= 2000 }}'
+      sequence:
+      - target:
+          entity_id: button.whatsminer_192_168_1_39_reboot
+        action: button.press
+      - data:
+          title: ⚠️ Аварийная пауза ASIC (питание)
+          message: '⚠️ Зафиксировано {{ power_errors }} ошибок питания за 30 мин.
+            Текущая мощность: {{ current_power | round }} Вт (<2000). Выключение ASIC
+            на 15 минут.'
+        action: notify.lg_webos_tv_oled55a2rla
+      - data:
+          title: ⚠️ Аварийная пауза ASIC (питание)
+          message: '⚠️ Зафиксировано {{ power_errors }} ошибок питания за 30 мин.
+            Текущая мощность: {{ current_power | round }} Вт (<2000). Выключение ASIC
+            на 15 минут.'
+        action: notify.mobile_app_iphone_james
+      - data:
+          title: ⚠️ Аварийная пауза ASIC (питание)
+          message: 'Ошибок питания: {{ power_errors }}. Мощность: {{ current_power
+            | round }} Вт. Пауза: 15 мин.'
+        action: notify.persistent_notification
+      - delay:
+          hours: 0
+          minutes: 5
+          seconds: 0
+          milliseconds: 0
+      - action: automation.trigger
+        data:
+          skip_condition: true
+        target:
+          entity_id: automation.vkliuchenie_asic_s_predpuskovoi_podgotovkoi
+    - conditions:
+      - condition: template
+        value_template: '{{ current_power > 2000 }}'
+      sequence:
+      - variables:
+          current_power: '{{ states(''number.whatsminer_192_168_1_39_power_limit_set'')
+            | float(0) }}'
+          new_power: '{{ (current_power * 0.85) | round(0) | int }}'
+          final_power: '{% if new_power <= 2000 %}2000{% else %}{{ new_power }}{%
+            endif %}
+
+            '
+      - data:
+          value: '{{ final_power }}'
+        action: number.set_value
+        target:
+          entity_id: number.whatsminer_192_168_1_39_power_limit_set
+      - data:
+          title: '⚡ Защита: снижение мощности (питание)'
+          message: ⚡ Зафиксировано {{ power_errors }} ошибок питания за 30 мин. Мощность
+            снижена с {{ current_power | round }} Вт до {{ final_power }} Вт (-15%).
+        action: notify.lg_webos_tv_oled55a2rla
+      - data:
+          title: '⚡ Защита: снижение мощности (питание)'
+          message: ⚡ Зафиксировано {{ power_errors }} ошибок питания за 30 мин. Мощность
+            снижена с {{ current_power | round }} Вт до {{ final_power }} Вт (-15%).
+        action: notify.mobile_app_iphone_james
+      - data:
+          title: '⚡ Защита: снижение мощности (питание)'
+          message: 'Было: {{ current_power | round }} Вт → Стало: {{ final_power }}
+            Вт. Ошибок: {{ power_errors }}.'
+        action: notify.persistent_notification
+  mode: queued
+  max: 5
+- *id001
+- *id001
+- *id001
+- id: increase_power_on_stable_operation
+  alias: "\U0001F4C8 Повышение мощности при стабильной работе"
+  description: '"Каждый час проверяет нет ошибок питания, нормальная температура,
+    напряжение. При соблюдении условий — повышает мощность на 15%, но не выше лимита
+    по напряжению."'
+  triggers:
+  - hours: /1
+    trigger: time_pattern
+  conditions:
+  - condition: state
+    entity_id: switch.whatsminer_power_control
+    state: 'on'
+    for:
+      minutes: 5
+  - condition: numeric_state
+    entity_id: number.whatsminer_192_168_1_39_power_limit_set
+    above: 0
+    below: 7700
+  actions:
+  - alias: Получение данных
+    variables:
+      hist: '{{ state_attr(''sensor.whatsminer_error_history'', ''history'') | default([])
+        }}'
+      power_errors: '{% set hist = state_attr(''sensor.whatsminer_error_history'',
+        ''history'') |
+
+        default([]) %} {% set cutoff = now().timestamp() - 3600 %} {{ hist |
+
+        selectattr(''category'', ''=='', ''power'') | selectattr(''critical'', ''=='',
+        true) |
+
+        selectattr(''timestamp'', ''>='', cutoff) | list | length }}
+
+        '
+      current_power: '{{ states(''number.whatsminer_192_168_1_39_power_limit_set'')
+        | float(0) }}'
+      voltage: '{{ states(''sensor.whatsminer_192_168_1_39_input_voltage'') | float(0)
+        }}'
+      chip_temp: '{{ states(''sensor.whatsminer_192_168_1_39_chip_temperature_max'')
+        | float(999) }}'
+      psu_temp: '{{ states(''sensor.whatsminer_192_168_1_39_psu_temperature'') | float(999)
+        }}'
+  - alias: Проверка нет ошибок питания за 1 час
+    condition: template
+    value_template: '{{ power_errors == 0 }}'
+  - alias: Защита от перегрева
+    condition: template
+    value_template: '{{ chip_temp <= 65 and psu_temp <= 55 }}
+
+      '
+  - alias: Определение максимального лимита по напряжению
+    variables:
+      max_by_voltage: '{% if voltage > 380 %}7700 {% elif voltage >= 350 %}5200 {%
+        else %}4500{% endif %}
+
+        '
+  - alias: Расчёт новой мощности (+15%, но ≤ max_by_voltage)
+    variables:
+      proposed_power: '{{ (current_power * 1.15) | round(0) | int }}'
+      new_power: '{{ [proposed_power | int, max_by_voltage | int] }}'
+  - condition: template
+    value_template: '{{ new_power > current_power }}'
+  - data:
+      value: '{{ new_power }}'
+    action: number.set_value
+    target:
+      entity_id: number.whatsminer_192_168_1_39_power_limit_set
+  - data:
+      title: "\U0001F4C8 Мощность увеличена"
+      message: '+15%: {{ current_power | round }} → {{ new_power }} Вт Напряжение:
+        {{ voltage | round(1) }} В.'
+    action: notify.lg_webos_tv_oled55a2rla
+  - data:
+      title: "\U0001F4C8 Мощность увеличена"
+      message: '+15%: {{ current_power | round }} → {{ new_power }} Вт Напряжение:
+        {{ voltage | round(1) }} В.'
+    action: notify.mobile_app_iphone_james
+  - data:
+      title: "\U0001F4C8 Мощность увеличена"
+      message: 'Было: {{ current_power | round }} Вт Стало: {{ new_power }} Вт Напряжение:
+        {{ voltage | round(1) }} В.'
+    action: notify.persistent_notification
+  mode: single
+- &id002
+  id: restart_asic_on_hang
+  alias: "\U0001F504 Перезапуск ASIC при зависании (30 мин простоя)"
+  description: Перезапуск ASIC при зависании (30 мин простоя)
+  triggers:
+  - minutes: /30
+    trigger: time_pattern
+  conditions:
+  - condition: state
+    entity_id: switch.whatsminer_power_control
+    state: 'on'
+    for:
+      minutes: 5
+  - condition: state
+    entity_id: binary_sensor.192_168_1_39
+    state: 'on'
+    for:
+      minutes: 30
+      seconds: 0
+  - condition: state
+    entity_id: switch.whatsminer_power_state
+    state:
+    - 'off'
+    for:
+      hours: 0
+      minutes: 30
+      seconds: 0
+  actions:
+  - target:
+      entity_id: button.whatsminer_192_168_1_39_reboot
+    action: button.press
+  - delay:
+      minutes: 3
+  - target:
+      entity_id: automation.vkliuchenie_asic_s_predpuskovoi_podgotovkoi
+    action: automation.trigger
+  - data:
+      title: "\U0001F504 Сброс ASIC"
+      message: Зависание обнаружено. Выполняется reboot.
+    action: notify.persistent_notification
+  - data:
+      title: "\U0001F504 Сброс ASIC"
+      message: ASIC завис. Начинаю перезагрузку (reboot).
+    action: notify.mobile_app_iphone_james
+  - data:
+      title: "\U0001F504 Сброс ASIC"
+      message: ASIC завис. Начинаю перезагрузку (reboot).
+    action: notify.lg_webos_tv_oled55a2rla
+  mode: single
+- *id002
+- id: '1767445654523'
+  alias: Снижение мощности при критических температурах
+  description: Срабатывает при достижении критических температур. Если Чип ≥ 75 или
+    PSU ≥ 65 — снижает мощность (до 2000Вт макс) или выключает на 15 мин(снижать некуда).
+  triggers:
+  - entity_id: sensor.whatsminer_error_history
+    trigger: state
+  conditions:
+  - condition: state
+    entity_id: switch.whatsminer_power_control
+    state: 'on'
+    for:
+      minutes: 5
+  - condition: numeric_state
+    entity_id: sensor.whatsminer_192_168_1_39_power_limit
+    above: 0
+  actions:
+  - alias: Подсчёт ошибок питания за 60 минут
+    variables:
+      power_errors: '{% set hist = state_attr(''sensor.whatsminer_error_history'',
+        ''history'') | default([]) %} {% set cutoff = now().timestamp() - 3600 %}
+        {{ hist | selectattr(''category'', ''=='', ''power'') | selectattr(''critical'',
+        ''=='', true) | selectattr(''timestamp'', ''>='', cutoff) | list | length
+        }}
+
+        '
+  - condition: template
+    value_template: '{{ power_errors >= 5 }}'
+  - alias: Получить текущий лимит мощности
+    variables:
+      current_power: '{{ states(''number.whatsminer_192_168_1_39_power_limit_set'')
+        | float(0) }}'
+  - choose:
+    - conditions:
+      - condition: template
+        value_template: '{{ (current_power | float(0)) > 0 and (current_power | float(0))
+          <= 2000 }}'
+      sequence:
+      - target:
+          entity_id: button.whatsminer_192_168_1_39_reboot
+        action: button.press
+      - data:
+          title: ⚠️ Аварийная пауза ASIC (питание)
+          message: '⚠️ Зафиксировано {{ power_errors }} ошибок питания за 30 мин.
+            Текущая мощность: {{ current_power | round }} Вт (<2000). Выключение ASIC
+            на 15 минут.'
+        action: notify.lg_webos_tv_oled55a2rla
+      - data:
+          title: ⚠️ Аварийная пауза ASIC (питание)
+          message: '⚠️ Зафиксировано {{ power_errors }} ошибок питания за 30 мин.
+            Текущая мощность: {{ current_power | round }} Вт (<2000). Выключение ASIC
+            на 15 минут.'
+        action: notify.mobile_app_iphone_james
+      - data:
+          title: ⚠️ Аварийная пауза ASIC (питание)
+          message: 'Ошибок питания: {{ power_errors }}. Мощность: {{ current_power
+            | round }} Вт. Пауза: 15 мин.'
+        action: notify.persistent_notification
+      - delay:
+          hours: 0
+          minutes: 5
+          seconds: 0
+          milliseconds: 0
+      - action: automation.trigger
+        data:
+          skip_condition: true
+        target:
+          entity_id: automation.vkliuchenie_asic_s_predpuskovoi_podgotovkoi
+    - conditions:
+      - condition: template
+        value_template: '{{ current_power > 2000 }}'
+      sequence:
+      - variables:
+          current_power: '{{ states(''number.whatsminer_192_168_1_39_power_limit_set'')
+            | float(0) }}'
+          new_power: '{{ (current_power * 0.85) | round(0) | int }}'
+          final_power: '{% if new_power <= 2000 %}2000{% else %}{{ new_power }}{%
+            endif %}
+
+            '
+      - data:
+          value: '{{ final_power }}'
+        action: number.set_value
+        target:
+          entity_id: number.whatsminer_192_168_1_39_power_limit_set
+      - data:
+          title: '⚡ Защита: снижение мощности (питание)'
+          message: ⚡ Зафиксировано {{ power_errors }} ошибок питания за 30 мин. Мощность
+            снижена с {{ current_power | round }} Вт до {{ final_power }} Вт (-15%).
+        action: notify.lg_webos_tv_oled55a2rla
+      - data:
+          title: '⚡ Защита: снижение мощности (питание)'
+          message: ⚡ Зафиксировано {{ power_errors }} ошибок питания за 30 мин. Мощность
+            снижена с {{ current_power | round }} Вт до {{ final_power }} Вт (-15%).
+        action: notify.mobile_app_iphone_james
+      - data:
+          title: '⚡ Защита: снижение мощности (питание)'
+          message: 'Было: {{ current_power | round }} Вт → Стало: {{ final_power }}
+            Вт. Ошибок: {{ power_errors }}.'
+        action: notify.persistent_notification
+  mode: queued
+  max: 5
+- id: power_restored_zwave
+  alias: "\U0001F50C⚡ Питание восстановлено (по Z-Wave node alive)"
+  description: Срабатывает, когда Z-Wave розетки (насосы) переходят в статус 'alive'
+    после пропадания питания. Требует подтверждения от 2+ устройств.
+  triggers:
+  - event_type: zwave_js.node_status
+    trigger: event
+  conditions:
+  - condition: template
+    value_template: "{{ trigger.event.data.node_id in [6, 7] and\n   trigger.event.data.new_state
+      == 'alive' }}\n"
+  - condition: template
+    value_template: '{% set last = state_attr(''automation.pitanie_vosstanovleno_po_z_wave_node_alive'',
+      ''last_triggered'') %} {{ not last or (as_timestamp(now()) - as_timestamp(last))
+      > 300 }}
+
+      '
+  - condition: state
+    entity_id: switch.whatsminer_power_control
+    state: 'on'
+  - condition: template
+    value_template: "{% set nodes = [6, 7] %} {{ nodes | selectattr('id', 'in', [6,7])
+      | list | length == nodes | length }} {# Альтернатива — проще: #} {{ state_attr('zwave_js.node_status',
+      'node_6') == 'alive' and\n   state_attr('zwave_js.node_status', 'node_7') ==
+      'alive' }}\n"
+  - condition: template
+    value_template: '{% set last = state_attr(''automation.vkliuchenie_asic_s_predpuskovoi_podgotovkoi'',
+      ''last_triggered'') %} {{ not last or (as_timestamp(now()) - as_timestamp(last))
+      > 600 }}
+
+      '
+  actions:
+  - action: zwave_js.refresh_value
+    data:
+      refresh_all_values: false
+      entity_id:
+      - switch.kriptokotel_nasos
+      - switch.nasos_teplogo_pola
+  - delay: 00:00:03
+  - condition: state
+    entity_id:
+    - switch.nasos_teplogo_pola
+    - switch.kriptokotel_nasos
+    state: 'off'
+  - data: {}
+    target:
+      entity_id:
+      - automation.vkliuchenie_asic_s_predpuskovoi_podgotovkoi
+    action: automation.trigger
+  - action: notify.persistent_notification
+    metadata: {}
+    data:
+      message: "\U0001F50C⚡ Питание восстановлено (по Z-Wave node alive)"
+      title: "\U0001F50C⚡ Питание восстановлено (по Z-Wave node alive)"
+  mode: restart
+  max_exceeded: silent
+- id: automation.power_restored_zwave
+  alias: ⚠️ Сбой питания — напряжение застыло
+  description: 'Срабатывает, если sensor.whatsminer_192_168_1_39_input_voltage не
+    обновлялся >30 сек — признак полного пропадания питания (сенсор "завис" на последнем
+    значении). id: automation.power_restored_voltage'
+  triggers:
+  - minutes: /01
+    seconds: '15'
+    trigger: time_pattern
+  conditions:
+  - condition: template
+    value_template: '{% set last = state_attr(''automation.sboi_pitaniia_napriazhenie_zastylo'',
+      ''last_triggered'') %} {{ not last or (as_timestamp(now()) - as_timestamp(last))
+      > 300 }}
+
+      '
+  - condition: state
+    entity_id: switch.whatsminer_power_control
+    state: 'on'
+  - alias: Напряжение не обновлялось >65 сек
+    condition: template
+    value_template: '{% set last_changed = as_timestamp(states.sensor.whatsminer_192_168_1_39_input_voltage.last_changed)
+      %} {% set now = now().timestamp() | float %} {{ (now - last_changed) >= 75 }}
+
+      '
+  - condition: template
+    value_template: '{% set last = state_attr(''automation.vkliuchenie_asic_s_predpuskovoi_podgotovkoi'',
+      ''last_triggered'') %} {{ not last or (as_timestamp(now()) - as_timestamp(last))
+      > 600 }}
+
+      '
+  actions:
+  - action: zwave_js.refresh_value
+    data:
+      refresh_all_values: false
+      entity_id:
+      - switch.kriptokotel_nasos
+      - switch.nasos_teplogo_pola
+  - delay: 00:00:03
+  - condition: state
+    entity_id:
+    - switch.nasos_teplogo_pola
+    - switch.kriptokotel_nasos
+    state: 'off'
+  - data: {}
+    target:
+      entity_id:
+      - automation.vkliuchenie_asic_s_predpuskovoi_podgotovkoi
+    action: automation.trigger
+  - action: notify.persistent_notification
+    metadata: {}
+    data:
+      message: ' Сбой питания — напряжение застыло'
+      title: ' Сбой питания — напряжение застыло'
+  mode: restart
+  max_exceeded: silent
+- id: '1767625258968'
+  alias: Включить гирлянду по закату
+  description: Включить гирлянду через 30 мин после заката
+  triggers:
+  - trigger: sun
+    event: sunset
+    offset: 00:30:00
+  conditions: []
+  actions:
+  - type: turn_on
+    device_id: 05b527b3f67b66de194e1534a09bd38d
+    entity_id: c92c5f51eab7b93e3801a7916bb6370e
+    domain: switch
+  mode: single
+- id: '1767625868692'
+  alias: Выключить гирлянду перед сном
+  description: Выключить гирлянду в 23:30
+  triggers:
+  - trigger: time
+    at: '22:00:00'
+    weekday:
+    - thu
+    - fri
+    - sat
+    - sun
+    - wed
+    - tue
+    - mon
+  conditions: []
+  actions:
+  - type: turn_off
+    device_id: 05b527b3f67b66de194e1534a09bd38d
+    entity_id: c92c5f51eab7b93e3801a7916bb6370e
+    domain: switch
+  mode: single
+- id: '1768158481229'
+  alias: Включение вытяжки в ванной
+  description: Включение вытяжки в ванной при включении света
+  triggers:
+  - trigger: state
+    entity_id:
+    - switch.vannaia_ventiliator_i_svet_2
+    to:
+    - 'on'
+  conditions: []
+  actions:
+  - action: switch.turn_on
+    metadata: {}
+    target:
+      entity_id: switch.vannaia_ventiliator_i_svet_1
+    data: {}
+  mode: single

@@ -1,0 +1,194 @@
+  # Viabtc REST Sensors — Official API (2026)
+  # Endpoint: https://www.viabtc.net
+  # Auth: X-API-KEY
+  # Docs: https://github.com/viabtc/viapool_api/wiki
+    # ——— 1. Account Hashrate ———
+rest:
+  - resource: https://www.viabtc.net/res/openapi/v1/hashrate?coin=BTC
+    method: GET
+    scan_interval: 1800
+    headers:
+      Accept: application/json
+      X-API-KEY: "4b19d2ca7591e1b4a035002e643b72e2"
+    sensor:
+      - name: "Viabtc BTC Hashrate (1h avg)"
+        unique_id: viabtc_btc_hashrate_1h
+        value_template: >-
+          {% if value_json.code == 0 %}{{ (value_json.data.hashrate_1hour | int / 1e12) | round(2) }}{% else %}0{% endif %}
+        unit_of_measurement: "TH/s"
+        icon: mdi:chart-line
+
+      - name: "Viabtc BTC Hashrate (24h avg)"
+        unique_id: viabtc_btc_hashrate_24h
+        value_template: >-
+          {% if value_json.code == 0 %}{{ (value_json.data.hashrate_24hour | int / 1e12) | round(2) }}{% else %}0{% endif %}
+        unit_of_measurement: "TH/s"
+        icon: mdi:history
+
+      - name: "Viabtc Active Workers"
+        unique_id: viabtc_active_workers
+        value_template: "{{ value_json.data.active_workers | int(0) if value_json.code == 0 else 0 }}"
+        icon: mdi:cpu-64-bit
+
+  # ——— 2. Group Info ———
+  - resource: https://www.viabtc.net/res/openapi/v1/group/info?coin=BTC
+    method: GET
+    scan_interval: 1800
+    headers:
+      Accept: application/json
+      X-API-KEY: "4b19d2ca7591e1b4a035002e643b72e2"
+    sensor:
+      - name: "Viabtc Total Miners"
+        unique_id: viabtc_total_miners
+        value_template: "{{ value_json.data.total_workers | int(0) if value_json.code == 0 else 0 }}"
+        icon: mdi:server-network
+
+  # ——— 3. Profit Summary ———
+  - resource: https://www.viabtc.net/res/openapi/v1/wallet/profit_summary?coin=BTC
+    method: GET
+    scan_interval: 3600
+    headers:
+      Accept: application/json
+      X-API-KEY: "4b19d2ca7591e1b4a035002e643b72e2"
+    sensor:
+      - name: "Viabtc BTC Balance"
+        unique_id: viabtc_btc_balance
+        value_template: "{{ value_json.data.balance | float(0) if value_json.code == 0 else 0 }}"
+        unit_of_measurement: "BTC"
+        device_class: monetary
+        icon: mdi:bitcoin
+
+      - name: "Viabtc BTC Unpaid"
+        unique_id: viabtc_btc_unpaid
+        value_template: "{{ value_json.data.unpaid | float(0) if value_json.code == 0 else 0 }}"
+        unit_of_measurement: "BTC"
+        icon: mdi:wallet-outline
+
+      - name: "Viabtc BTC Min Payout"
+        unique_id: viabtc_btc_min_payout
+        value_template: "{{ value_json.data.min_payout | float(0) if value_json.code == 0 else 0 }}"
+        unit_of_measurement: "BTC"
+        icon: mdi:alert-decagram
+
+  # ——— 4. Today's Profit ———
+  - resource: https://www.viabtc.net/res/openapi/v1/wallet/profit?coin=BTC
+    method: GET
+    scan_interval: 1800
+    headers:
+      Accept: application/json
+      X-API-KEY: "4b19d2ca7591e1b4a035002e643b72e2"
+    sensor:
+      - name: "Viabtc BTC Today's Profit"
+        unique_id: viabtc_btc_today_profit
+        value_template: "{{ value_json.data.total_profit | float(0) if value_json.code == 0 else 0 }}"
+        unit_of_measurement: "BTC"
+        icon: mdi:currency-btc
+
+  # ——— 5. Last Payment ———
+  - resource: https://www.viabtc.net/res/openapi/v1/wallet/payment_history?coin=BTC&limit=1
+    method: GET
+    scan_interval: 7200
+    headers:
+      Accept: application/json
+      X-API-KEY: "4b19d2ca7591e1b4a035002e643b72e2"
+    sensor:
+      - name: "Viabtc BTC Last Payout Amount"
+        unique_id: viabtc_btc_last_payout_amount
+        value_template: >-
+          {% if value_json.code == 0 and value_json.data | length > 0 %}
+            {{ value_json.data[0].amount | float(0) }}
+          {% else %}0{% endif %}
+        unit_of_measurement: "BTC"
+        icon: mdi:bank-transfer-out
+
+      - name: "Viabtc BTC Last Payout Time"
+        unique_id: viabtc_btc_last_payout_time
+        value_template: >-
+          {% if value_json.code == 0 and value_json.data | length > 0 %}
+            {{ (value_json.data[0].time | int) | timestamp_custom('%Y-%m-%d') }}
+          {% else %}—{% endif %}
+        icon: mdi:clock-outline
+
+      - name: "Viabtc BTC Last TXID"
+        unique_id: viabtc_btc_last_txid
+        value_template: >-
+          {% if value_json.code == 0 and value_json.data | length > 0 %}
+            {{ value_json.data[0].txid | string | truncate(8, True, '…') }}
+          {% else %}—{% endif %}
+        icon: mdi:link-variant
+
+  # ——— 6. Last Daily Income (from history) ———
+  - resource: https://www.viabtc.net/res/openapi/v1/wallet/profit_history?coin=BTC&limit=1
+    method: GET
+    scan_interval: 3600
+    headers:
+      Accept: application/json
+      X-API-KEY: "4b19d2ca7591e1b4a035002e643b72e2"
+    sensor:
+      - name: "Viabtc BTC Last Daily Income"
+        unique_id: viabtc_btc_last_daily_income
+        value_template: >-
+          {% if value_json.code == 0 and value_json.data | length > 0 %}
+            {{ value_json.data[0].profit | float(0) }}
+          {% else %}0{% endif %}
+        unit_of_measurement: "BTC"
+        icon: mdi:bitcoin
+
+      - name: "Viabtc BTC Last Income Date"
+        unique_id: viabtc_btc_last_income_date
+        value_template: >-
+          {% if value_json.code == 0 and value_json.data | length > 0 %}
+            {{ (value_json.data[0].time | int) | timestamp_custom('%Y-%m-%d') }}
+          {% else %}—{% endif %}
+        icon: mdi:calendar-today
+
+# Viabtc Template Sensors — USD conversion, efficiency, etc.
+# Assumes you have a BTC/USD price sensor: sensor.cryptoinfo_main_btc_stash_bitcoin_usd
+template:
+  - sensor:
+      # 💰 Суточный доход в USD
+      - name: "Viabtc Daily Income (USD)"
+        unique_id: viabtc_daily_income_usd
+        unit_of_measurement: "USD"
+        state: >
+          {% set btc = states('sensor.viabtc_btc_last_daily_income') | float(0) %}
+          {% set usd = states('sensor.cryptoinfo_main_btc_stash_bitcoin_usd') | float(0) %}
+          {{ (btc * usd) | round(2) }}
+        icon: mdi:cash
+
+      # 📈 Эффективность: $/TH (за последние 24 часа)
+      - name: "Viabtc Efficiency (last 24h)"
+        unique_id: viabtc_efficiency
+        unit_of_measurement: "USD/TH"
+        state: >
+          {% set btc_income = states('sensor.viabtc_btc_last_daily_income') | float(0) %}
+          {% set usd = states('sensor.cryptoinfo_main_btc_stash_bitcoin_usd') | float(0) %}
+          {% set hr_24h = states('sensor.viabtc_btc_hashrate_24h') | float(0) %}
+          {% if hr_24h > 0 and usd > 0 %}
+            {{ ((btc_income * usd) / hr_24h) | round(5) }}
+          {% else %}
+            0
+          {% endif %}
+        icon: mdi:leaf
+
+      # 💸 Накоплено к выплате (USD)
+      - name: "Viabtc Balance (USD)"
+        unique_id: viabtc_balance_usd
+        unit_of_measurement: "USD"
+        state: >
+          {% set btc = states('sensor.viabtc_btc_balance') | float(0) %}
+          {% set usd = states('sensor.cryptoinfo_main_btc_stash_bitcoin_usd') | float(0) %}
+          {{ (btc * usd) | round(2) }}
+        icon: mdi:wallet
+
+      # ⏳ До минимальной выплаты (USD)
+      - name: "Viabtc To Min Payout (USD)"
+        unique_id: viabtc_to_payout_usd
+        unit_of_measurement: "USD"
+        state: >
+          {% set balance = states('sensor.viabtc_btc_balance') | float(0) %}
+          {% set min_payout = states('sensor.viabtc_btc_min_payout') | float(0) %}
+          {% set usd = states('sensor.cryptoinfo_main_btc_stash_bitcoin_usd') | float(0) %}
+          {% set diff = max(0, min_payout - balance) %}
+          {{ (diff * usd) | round(2) }}
+        icon: mdi:arrow-up-bold

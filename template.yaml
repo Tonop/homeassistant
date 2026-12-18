@@ -1,0 +1,192 @@
+# ====== АВТОМАТИЗАЦИЯ: обновление погоды каждый час ======
+  trigger:
+    - platform: time_pattern
+#      minutes: "/1" 
+      hours: "/1"  # каждые 60 минут
+  action:
+    # Получаем ежечасный прогноз
+    - service: weather.get_forecasts
+      target:
+        entity_id: weather.forecast_home_assistant
+      data:
+        type: hourly
+      response_variable: hourly_result
+
+    # Получаем ежедневный прогноз
+    - service: weather.get_forecasts
+      target:
+        entity_id: weather.forecast_home_assistant
+      data:
+        type: daily
+      response_variable: daily_result
+
+    # Обновляем сенсор через установку атрибутов (через input_text невозможно хранить сложные данные)
+    # Вместо этого — используем template-сенсор, который читает эти переменные напрямую из автоматизации?
+    # Но template-сенсор не видит локальные переменные автоматизации!
+
+    # Поэтому: НЕЛЬЗЯ передать данные из автоматизации в template-сенсор напрямую.
+    # Решение: template-сенсор должен сам вызывать данные из weather-сущности!
+    
+    # => Пересмотрим подход: автоматизация НЕ нужна для сенсора!
+    # Template-сенсор может напрямую читать forecast_hourly и forecast_daily из weather-сущности Met.no.
+
+# ====== TEMPLATE-СЕНСОР: комплексный прогноз ======
+  sensor:
+    - name: "Weather Summary"
+      unique_id: weather_summary_sensor
+      state: "{{ now().isoformat() }}"
+      icon: >
+        {% set cond = states('weather.forecast_home_assistant') %}
+        {% if cond == 'clear-night' %} mdi:weather-night
+        {% elif cond == 'sunny' %} mdi:weather-sunny
+        {% elif cond == 'cloudy' %} mdi:weather-cloudy
+        {% elif cond == 'partlycloudy' %} mdi:weather-partly-cloudy
+        {% elif cond == 'rainy' %} mdi:weather-rainy
+        {% elif cond == 'snowy' %} mdi:weather-snowy
+        {% elif cond == 'snowy-rainy' %} mdi:weather-snowy-rainy
+        {% elif cond == 'hail' %} mdi:weather-hail
+        {% elif cond == 'lightning' %} mdi:weather-lightning
+        {% elif cond == 'lightning-rainy' %} mdi:weather-lightning-rainy
+        {% elif cond == 'pouring' %} mdi:weather-pouring
+        {% elif cond == 'fog' %} mdi:weather-fog
+        {% elif cond == 'windy' %} mdi:weather-windy
+        {% elif cond == 'windy-variant' %} mdi:weather-windy-variant
+        {% else %} mdi:help
+        {% endif %}
+      attributes:
+        # === NOW (текущие данные из weather-сущности) ===
+        now_condition: "{{ hourly_result['weather.forecast_home_assistant'].forecast[0].condition }}"
+        now_temperature: "{{ hourly_result['weather.forecast_home_assistant'].forecast[0].temperature }}"
+        now_humidity: "{{ hourly_result['weather.forecast_home_assistant'].forecast[0].humidity }}"
+        now_pressure: "{{ state_attr('weather.forecast_home_assistant', 'pressure') }}"
+        now_wind_speed: "{{ hourly_result['weather.forecast_home_assistant'].forecast[0].wind_speed }}"
+        now_wind_bearing: "{{ hourly_result['weather.forecast_home_assistant'].forecast[0].wind_bearing }}"
+        now_visibility: "{{ state_attr('weather.forecast_home_assistant', 'visibility') }}"
+        now_attribution: "{{ state_attr('weather.forecast_home_assistant', 'attribution') }}"
+        now_cloud_coverage: "{{ hourly_result['weather.forecast_home_assistant'].forecast[0].cloud_coverage }}"
+        now_uv_index: "{{ hourly_result['weather.forecast_home_assistant'].forecast[0].uv_index }}"
+        now_precipitation: "{{ hourly_result['weather.forecast_home_assistant'].forecast[0].precipitation }}"
+        now_datetime: "{{ hourly_result['weather.forecast_home_assistant'].forecast[0].datetime }}"
+
+        # === TODAY (первый элемент daily forecast) ===
+        today_datetime: "{{ daily_result['weather.forecast_home_assistant'].forecast[0].datetime }}"
+        today_condition: "{{ daily_result['weather.forecast_home_assistant'].forecast[0].condition }}"
+        today_temperature: "{{ daily_result['weather.forecast_home_assistant'].forecast[0].temperature }}"
+        today_templow: "{{ daily_result['weather.forecast_home_assistant'].forecast[0].templow }}"
+        today_precipitation: "{{ daily_result['weather.forecast_home_assistant'].forecast[0].precipitation }}"
+        today_humidity: "{{ daily_result['weather.forecast_home_assistant'].forecast[0].humidity }}"
+        today_wind_speed: "{{ daily_result['weather.forecast_home_assistant'].forecast[0].wind_speed }}"
+        today_wind_bearing: "{{ daily_result['weather.forecast_home_assistant'].forecast[0].wind_bearing }}"
+        today_uv_index: "{{ daily_result['weather.forecast_home_assistant'].forecast[0].uv_index }}"
+
+        # === FORC1 – FORC5 (дни 1–5, где FORC1 = сегодня, FORC2 = завтра и т.д.) ===
+        forc1_datetime: "{{ daily_result['weather.forecast_home_assistant'].forecast[0].datetime }}"
+        forc1_condition: "{{ daily_result['weather.forecast_home_assistant'].forecast[0].condition }}"
+        forc1_temperature: "{{ daily_result['weather.forecast_home_assistant'].forecast[0].temperature }}"
+        forc1_templow: "{{ daily_result['weather.forecast_home_assistant'].forecast[0].templow }}"
+        forc1_precipitation: "{{ daily_result['weather.forecast_home_assistant'].forecast[0].precipitation }}"
+        forc1_humidity: "{{ daily_result['weather.forecast_home_assistant'].forecast[0].humidity }}"
+        forc1_wind_speed: "{{ daily_result['weather.forecast_home_assistant'].forecast[0].wind_speed }}"
+        forc1_wind_bearing: "{{ daily_result['weather.forecast_home_assistant'].forecast[0].wind_bearing }}"
+        forc1_uv_index: "{{ daily_result['weather.forecast_home_assistant'].forecast[0].uv_index }}"
+
+        forc2_datetime: "{{ daily_result['weather.forecast_home_assistant'].forecast[1].datetime }}"
+        forc2_condition: "{{ daily_result['weather.forecast_home_assistant'].forecast[1].condition }}"
+        forc2_temperature: "{{ daily_result['weather.forecast_home_assistant'].forecast[1].temperature }}"
+        forc2_templow: "{{ daily_result['weather.forecast_home_assistant'].forecast[1].templow }}"
+        forc2_precipitation: "{{ daily_result['weather.forecast_home_assistant'].forecast[1].precipitation }}"
+        forc2_humidity: "{{ daily_result['weather.forecast_home_assistant'].forecast[1].humidity }}"
+        forc2_wind_speed: "{{ daily_result['weather.forecast_home_assistant'].forecast[1].wind_speed }}"
+        forc2_wind_bearing: "{{ daily_result['weather.forecast_home_assistant'].forecast[1].wind_bearing }}"
+        forc2_uv_index: "{{ daily_result['weather.forecast_home_assistant'].forecast[1].uv_index }}"
+
+        forc3_datetime: "{{ daily_result['weather.forecast_home_assistant'].forecast[2].datetime }}"
+        forc3_condition: "{{ daily_result['weather.forecast_home_assistant'].forecast[2].condition }}"
+        forc3_temperature: "{{ daily_result['weather.forecast_home_assistant'].forecast[2].temperature }}"
+        forc3_templow: "{{ daily_result['weather.forecast_home_assistant'].forecast[2].templow }}"
+        forc3_precipitation: "{{ daily_result['weather.forecast_home_assistant'].forecast[2].precipitation }}"
+        forc3_humidity: "{{ daily_result['weather.forecast_home_assistant'].forecast[2].humidity }}"
+        forc3_wind_speed: "{{ daily_result['weather.forecast_home_assistant'].forecast[2].wind_speed }}"
+        forc3_wind_bearing: "{{ daily_result['weather.forecast_home_assistant'].forecast[2].wind_bearing }}"
+        forc3_uv_index: "{{ daily_result['weather.forecast_home_assistant'].forecast[2].uv_index }}"
+
+        forc4_datetime: "{{ daily_result['weather.forecast_home_assistant'].forecast[3].datetime }}"
+        forc4_condition: "{{ daily_result['weather.forecast_home_assistant'].forecast[3].condition }}"
+        forc4_temperature: "{{ daily_result['weather.forecast_home_assistant'].forecast[3].temperature }}"
+        forc4_templow: "{{ daily_result['weather.forecast_home_assistant'].forecast[3].templow }}"
+        forc4_precipitation: "{{ daily_result['weather.forecast_home_assistant'].forecast[3].precipitation }}"
+        forc4_humidity: "{{ daily_result['weather.forecast_home_assistant'].forecast[3].humidity }}"
+        forc4_wind_speed: "{{ daily_result['weather.forecast_home_assistant'].forecast[3].wind_speed }}"
+        forc4_wind_bearing: "{{ daily_result['weather.forecast_home_assistant'].forecast[3].wind_bearing }}"
+        forc4_uv_index: "{{ daily_result['weather.forecast_home_assistant'].forecast[3].uv_index }}"
+
+        forc5_datetime: "{{ daily_result['weather.forecast_home_assistant'].forecast[4].datetime }}"
+        forc5_condition: "{{ daily_result['weather.forecast_home_assistant'].forecast[4].condition }}"
+        forc5_temperature: "{{ daily_result['weather.forecast_home_assistant'].forecast[4].temperature }}"
+        forc5_templow: "{{ daily_result['weather.forecast_home_assistant'].forecast[4].templow }}"
+        forc5_precipitation: "{{ daily_result['weather.forecast_home_assistant'].forecast[4].precipitation }}"
+        forc5_humidity: "{{ daily_result['weather.forecast_home_assistant'].forecast[4].humidity }}"
+        forc5_wind_speed: "{{ daily_result['weather.forecast_home_assistant'].forecast[4].wind_speed }}"
+        forc5_wind_bearing: "{{ daily_result['weather.forecast_home_assistant'].forecast[4].wind_bearing }}"
+        forc5_uv_index: "{{ daily_result['weather.forecast_home_assistant'].forecast[4].uv_index }}"
+
+# === HOURLY FORECAST: next 6 hours ===
+        hour_0_condition: "{{ hourly_result['weather.forecast_home_assistant'].forecast[0].condition }}"
+        hour_0_temperature: "{{ hourly_result['weather.forecast_home_assistant'].forecast[0].temperature }}"
+        hour_0_humidity: "{{ hourly_result['weather.forecast_home_assistant'].forecast[0].humidity }}"
+        hour_0_wind_speed: "{{ hourly_result['weather.forecast_home_assistant'].forecast[0].wind_speed }}"
+        hour_0_wind_bearing: "{{ hourly_result['weather.forecast_home_assistant'].forecast[0].wind_bearing }}"
+        hour_0_cloud_coverage: "{{ hourly_result['weather.forecast_home_assistant'].forecast[0].cloud_coverage }}"
+        hour_0_uv_index: "{{ hourly_result['weather.forecast_home_assistant'].forecast[0].uv_index }}"
+        hour_0_precipitation: "{{ hourly_result['weather.forecast_home_assistant'].forecast[0].precipitation }}"
+        hour_0_datetime: "{{ hourly_result['weather.forecast_home_assistant'].forecast[0].datetime }}"
+
+        hour_1_condition: "{{ hourly_result['weather.forecast_home_assistant'].forecast[1].condition }}"
+        hour_1_temperature: "{{ hourly_result['weather.forecast_home_assistant'].forecast[1].temperature }}"
+        hour_1_humidity: "{{ hourly_result['weather.forecast_home_assistant'].forecast[1].humidity }}"
+        hour_1_wind_speed: "{{ hourly_result['weather.forecast_home_assistant'].forecast[1].wind_speed }}"
+        hour_1_wind_bearing: "{{ hourly_result['weather.forecast_home_assistant'].forecast[1].wind_bearing }}"
+        hour_1_cloud_coverage: "{{ hourly_result['weather.forecast_home_assistant'].forecast[1].cloud_coverage }}"
+        hour_1_uv_index: "{{ hourly_result['weather.forecast_home_assistant'].forecast[1].uv_index }}"
+        hour_1_precipitation: "{{ hourly_result['weather.forecast_home_assistant'].forecast[1].precipitation }}"
+        hour_1_datetime: "{{ hourly_result['weather.forecast_home_assistant'].forecast[1].datetime }}"
+
+        hour_2_condition: "{{ hourly_result['weather.forecast_home_assistant'].forecast[2].condition }}"
+        hour_2_temperature: "{{ hourly_result['weather.forecast_home_assistant'].forecast[2].temperature }}"
+        hour_2_humidity: "{{ hourly_result['weather.forecast_home_assistant'].forecast[2].humidity }}"
+        hour_2_wind_speed: "{{ hourly_result['weather.forecast_home_assistant'].forecast[2].wind_speed }}"
+        hour_2_wind_bearing: "{{ hourly_result['weather.forecast_home_assistant'].forecast[2].wind_bearing }}"
+        hour_2_cloud_coverage: "{{ hourly_result['weather.forecast_home_assistant'].forecast[2].cloud_coverage }}"
+        hour_2_uv_index: "{{ hourly_result['weather.forecast_home_assistant'].forecast[2].uv_index }}"
+        hour_2_precipitation: "{{ hourly_result['weather.forecast_home_assistant'].forecast[2].precipitation }}"
+        hour_2_datetime: "{{ hourly_result['weather.forecast_home_assistant'].forecast[2].datetime }}"
+
+        hour_3_condition: "{{ hourly_result['weather.forecast_home_assistant'].forecast[3].condition }}"
+        hour_3_temperature: "{{ hourly_result['weather.forecast_home_assistant'].forecast[3].temperature }}"
+        hour_3_humidity: "{{ hourly_result['weather.forecast_home_assistant'].forecast[3].humidity }}"
+        hour_3_wind_speed: "{{ hourly_result['weather.forecast_home_assistant'].forecast[3].wind_speed }}"
+        hour_3_wind_bearing: "{{ hourly_result['weather.forecast_home_assistant'].forecast[3].wind_bearing }}"
+        hour_3_cloud_coverage: "{{ hourly_result['weather.forecast_home_assistant'].forecast[3].cloud_coverage }}"
+        hour_3_uv_index: "{{ hourly_result['weather.forecast_home_assistant'].forecast[3].uv_index }}"
+        hour_3_precipitation: "{{ hourly_result['weather.forecast_home_assistant'].forecast[3].precipitation }}"
+        hour_3_datetime: "{{ hourly_result['weather.forecast_home_assistant'].forecast[3].datetime }}"
+
+        hour_4_condition: "{{ hourly_result['weather.forecast_home_assistant'].forecast[4].condition }}"
+        hour_4_temperature: "{{ hourly_result['weather.forecast_home_assistant'].forecast[4].temperature }}"
+        hour_4_humidity: "{{ hourly_result['weather.forecast_home_assistant'].forecast[4].humidity }}"
+        hour_4_wind_speed: "{{ hourly_result['weather.forecast_home_assistant'].forecast[4].wind_speed }}"
+        hour_4_wind_bearing: "{{ hourly_result['weather.forecast_home_assistant'].forecast[4].wind_bearing }}"
+        hour_4_cloud_coverage: "{{ hourly_result['weather.forecast_home_assistant'].forecast[4].cloud_coverage }}"
+        hour_4_uv_index: "{{ hourly_result['weather.forecast_home_assistant'].forecast[4].uv_index }}"
+        hour_4_precipitation: "{{ hourly_result['weather.forecast_home_assistant'].forecast[4].precipitation }}"
+        hour_4_datetime: "{{ hourly_result['weather.forecast_home_assistant'].forecast[4].datetime }}"
+
+        hour_5_condition: "{{ hourly_result['weather.forecast_home_assistant'].forecast[5].condition }}"
+        hour_5_temperature: "{{ hourly_result['weather.forecast_home_assistant'].forecast[5].temperature }}"
+        hour_5_humidity: "{{ hourly_result['weather.forecast_home_assistant'].forecast[5].humidity }}"
+        hour_5_wind_speed: "{{ hourly_result['weather.forecast_home_assistant'].forecast[5].wind_speed }}"
+        hour_5_wind_bearing: "{{ hourly_result['weather.forecast_home_assistant'].forecast[5].wind_bearing }}"
+        hour_5_cloud_coverage: "{{ hourly_result['weather.forecast_home_assistant'].forecast[5].cloud_coverage }}"
+        hour_5_uv_index: "{{ hourly_result['weather.forecast_home_assistant'].forecast[5].uv_index }}"
+        hour_5_precipitation: "{{ hourly_result['weather.forecast_home_assistant'].forecast[5].precipitation }}"
+        hour_5_datetime: "{{ hourly_result['weather.forecast_home_assistant'].forecast[5].datetime }}"    

@@ -1,0 +1,54 @@
+# /automations/automation_bathroom.yaml
+- alias: "Ванная: Управление светом и вентиляцией"
+  description: "Вкл/Выкл по движению с учетом времени суток и освещенности"
+  id: bathroom_motion_light_fan_control
+  mode: restart # Критично: сбрасывает таймеры выключения при новом движении
+  trigger:
+    - platform: state
+      entity_id: binary_sensor.multisensor_motion_detection
+      to: ["on", "off"]
+  action:
+    - choose:
+        # --- 3.1 ЛОГИКА ВКЛЮЧЕНИЯ (Если движение ЕСТЬ) ---
+        - conditions:
+            - condition: state
+              entity_id: binary_sensor.multisensor_motion_detection
+              state: "on"
+          sequence:
+            # Проверка: Если НЕ ночь
+            - condition: state
+              entity_id: binary_sensor.night
+              state: "off"
+            
+            # Действие: Включить вентилятор (Switch 1)
+            - service: switch.turn_on
+              target:
+                entity_id: switch.vannaia_ventiliator_i_svet_1
+            
+            # Действие: Включить свет (Switch 2), только если темно (< 50 lux)
+            - condition: numeric_state
+              entity_id: sensor.multisensor_illuminance
+              above: -1
+              below: 3
+            - service: switch.turn_on
+              target:
+                entity_id: switch.vannaia_ventiliator_i_svet_2
+
+        # --- 3.2 ЛОГИКА ВЫКЛЮЧЕНИЯ (Если движения НЕТ) ---
+        - conditions:
+            - condition: state
+              entity_id: binary_sensor.multisensor_motion_detection
+              state: "off"
+          sequence:
+            # Ждем 3 минуты без движения -> Выключаем свет
+            - delay: "00:03:00"
+            - service: switch.turn_off
+              target:
+                entity_id: switch.vannaia_ventiliator_i_svet_2
+            
+            # Ждем еще 2 минуты (итого 5) -> Выключаем вентилятор
+            - delay: "00:02:00"
+            - service: switch.turn_off
+              target:
+                entity_id: switch.vannaia_ventiliator_i_svet_1
+      default: []

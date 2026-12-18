@@ -1,0 +1,48 @@
+# scripts/asic/safe_startup.yaml
+safe_asic_startup:
+  alias: '🚀 Безопасный запуск ASIC'
+  description: 'Включает насосы и только потом подает питание на ASIC.'
+
+  sequence:
+    - alias: '🛡️ Проверка готовности Z-Wave контроллера'
+      condition: template
+      value_template: "{{ is_state('sensor.z_wave_me_razberry_daughtercard_status', 'ready') }}"
+
+    - alias: '🔄 Обновление состояния Z-Wave розеток насосов'
+      service: zwave_js.refresh_value
+      data:
+        refresh_all_values: false
+        entity_id:
+          - switch.nasos_teplogo_pola
+          - switch.kriptokotel_nasos
+
+    - alias: '⏱️ Ожидание ответа от Z-Wave контроллера'
+      delay: { seconds: 5 }
+
+    - alias: '💧 Включение насосов системы охлаждения'
+      service: switch.turn_on
+      target:
+        entity_id:
+          - switch.nasos_teplogo_pola
+          - switch.kriptokotel_nasos
+
+    - alias: '⏱️ Ожидание стабилизации насосов (1 мин)'
+      delay: { minutes: 1 }
+
+    - alias: '✅ Проверка состояния насосов'
+      condition: state
+      entity_id: switch.nasos_teplogo_pola
+      state: "on"
+    - condition: state
+      entity_id: switch.kriptokotel_nasos
+      state: "on"
+
+    - alias: '⚡ Подача питания на ASIC'
+      service: switch.turn_on
+      target:
+        entity_id: switch.whatsminer_power_control
+
+    - alias: '📤 Отправка уведомления об успешном запуске'
+      service: script.send_asic_notification
+      data:
+        operation_name: "🚀 ASIC запущен. Безопасный запуск завершен успешно."

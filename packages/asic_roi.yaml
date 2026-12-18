@@ -1,0 +1,401 @@
+# === /homeassistant/packages/asic_roi.yaml ===
+
+# === Настройки: тариф и архивные счётчики ===
+input_number:
+  electricity_tariff_rub_kwh:
+    name: "Тариф на электричество (₽/кВт·ч)"
+    min: 0
+    max: 20
+    step: 0.1
+    mode: box
+    unit_of_measurement: "₽/kWh"
+    initial: 5.2
+
+  energy_yesterday_kwh:
+    name: "Вчера: кВт·ч"
+    mode: box
+    unit_of_measurement: "kWh"
+    min: 0
+    max: 1000
+    step: 0.001
+
+  daily_energy_cost_yesterday_rub:
+    name: "Вчера: стоимость энергии (₽)"
+    mode: box
+    unit_of_measurement: "RUB"
+    min: 0
+    max: 10000
+    step: 0.01
+
+  total_energy_cost_offset_rub:
+    name: "Начальное смещение: стоимость эл. (₽)"
+    mode: box
+    unit_of_measurement: "RUB"
+    min: 0
+    max: 100000
+    step: 0.01
+    initial: 4945.2      
+
+automation:
+  - alias: "Архив: сохранить вчерашнее потребление и стоимость"
+    trigger:
+      - platform: time
+        at: "23:59:55"
+    action:
+      - service: input_number.set_value
+        target:
+          entity_id: input_number.energy_yesterday_kwh
+        data:
+          value: "{{ states('sensor.daily_energy') | float(0) }}"
+
+      - service: input_number.set_value
+        target:
+          entity_id: input_number.daily_energy_cost_yesterday_rub
+        data:
+          value: "{{ states('sensor.daily_energy_cost_rub') | float(0) }}"
+
+# === Вспомогательные шаблон-сенсоры ===
+template:
+  # 💰 Дневной доход в рублях (для эффективности и истории)
+  - sensor:
+      - name: "Daily Income Rub"
+        unique_id: daily_income_rub
+        device_class: monetary
+        state_class: total
+        unit_of_measurement: "RUB"
+        state: >
+          {% set btc_usd = states('sensor.cryptoinfo_main_btc_stash_bitcoin_usd') | float(0) %}
+          {% set usd_rub = states('sensor.cryptoinfo_usd_rub_usd_coin_rub') | float(0) %}
+          {% set income_btc = states('sensor.emcd_btc_last_daily_income') | float(0) %}
+          {{ (income_btc * btc_usd * usd_rub) | round(2) }}
+
+  # 🔌 Дневная стоимость энергии в рублях (для эффективности)
+  - sensor:
+      - name: "Daily Energy Cost Rub"
+        unique_id: daily_energy_cost_rub
+        device_class: monetary
+        state_class: total
+        unit_of_measurement: "RUB"
+        state: >
+          {% set kwh = states('sensor.daily_energy') | float(0) %}
+          {% set tariff = states('input_number.electricity_tariff_rub_kwh') | float(5.2) %}
+          {{ (kwh * tariff) | round(2) }}
+
+  # 🔌 Месячная стоимость энергии в рублях (для эффективности)
+  - sensor:
+      - name: "Monthly Energy Cost Rub"
+        unique_id: monthly_energy_cost_rub
+        device_class: monetary
+        state_class: total
+        unit_of_measurement: "RUB"
+        state: >
+          {% set kwh = states('sensor.monthly_energy') | float(0) %}
+          {% set tariff = states('input_number.electricity_tariff_rub_kwh') | float(5.2) %}
+          {{ (kwh * tariff) | round(2) }}
+
+# === Шаблон-сенсоры: энергия, эффективность, окупаемость ===    
+  - sensor:
+      # 💰 Суммарный  доход за всё время (₽)
+      - name: "Summary Income Rub"
+        unique_id: summary_income_rub
+        device_class: monetary
+        state_class: total
+        unit_of_measurement: "RUB"
+        attributes:
+          last_reset: "1970-01-01T00:00:00+00:00"
+        state: >
+          {{ states('sensor.emcd_btc_last_daily_income') | float(0) * 
+             states('sensor.cryptoinfo_main_btc_stash_bitcoin_usd') | float(0) * 
+             states('sensor.cryptoinfo_usd_rub_usd_coin_rub') | float(0) | round(2) }}
+
+  - sensor:
+      # 💰 Общий доход за всё время (₽)
+      - name: "Total Income Rub"
+        unique_id: total_income_rub
+        device_class: monetary
+        state_class: total
+        unit_of_measurement: "RUB"
+        state: >
+          {{ states('sensor.emcd_btc_total_paid') | float(0) * 
+             states('sensor.cryptoinfo_main_btc_stash_bitcoin_usd') | float(0) * 
+             states('sensor.cryptoinfo_usd_rub_usd_coin_rub') | float(0) | round(2) }}
+          
+# === Расчётные сенсоры: эффективность, производительность, прибыль ===
+  - sensor:
+      # 4.1 Энергоэффективность (Вт/TH) — за вчера
+      - name: "Efficiency (W/TH)"
+        unique_id: efficiency_w_th
+        state_class: measurement
+        unit_of_measurement: "W/TH"
+        icon: mdi:leaf
+        state: >
+          {% set energy_kwh = states('input_number.energy_yesterday_kwh') | float(0) %}
+          {% set hashrate_ths = states('sensor.emcd_btc_hashrate_24h_avg') | float(0) %}
+          {% if energy_kwh > 0 and hashrate_ths > 0 %}
+            {{ (energy_kwh / (hashrate_ths * 24)) * 1000 | round(2) }}
+          {% else %}
+            0
+          {% endif %}
+
+      # 4.2 Производительность ($/кВт·ч) — за вчера
+      - name: "Productivity (USD/kWh)"
+        unique_id: productivity_usd_kwh
+        state_class: measurement
+        unit_of_measurement: "$/kWh"
+        icon: mdi:currency-usd
+        state: >
+          {% set income_btc = states('sensor.emcd_btc_last_daily_income') | float(0) %}
+          {% set btc_usd = states('sensor.cryptoinfo_main_btc_stash_bitcoin_usd') | float(0) %}
+          {% set energy_kwh = states('input_number.energy_yesterday_kwh') | float(0.001) %}
+          {% if energy_kwh > 0 %}
+            {{ (income_btc * btc_usd / energy_kwh) | round(2) }}
+          {% else %}
+            0
+          {% endif %}        
+
+      # 4.3 Производительность (₽/кВт·ч) — за вчера
+      - name: "Productivity (RUB/kWh)"
+        unique_id: productivity_rub_kwh
+        state_class: measurement
+        unit_of_measurement: "₽/kWh"
+        icon: mdi:currency-rub
+        state: >
+          {% set usd_rub = states('sensor.cryptoinfo_usd_rub_usd_coin_rub') | float(0) %}
+          {% set income_btc = states('sensor.emcd_btc_last_daily_income') | float(0) %}
+          {% set btc_usd = states('sensor.cryptoinfo_main_btc_stash_bitcoin_usd') | float(0) %}
+          {% set energy_kwh = states('input_number.energy_yesterday_kwh') | float(0.001) %}
+          {% if energy_kwh > 0 %}
+            {{ (income_btc * btc_usd * usd_rub / energy_kwh) | round(2) }}
+          {% else %}
+            0
+          {% endif %}    
+
+      # 5.1 Прибыль за день (₽)
+      - name: "Profit (RUB)"
+        unique_id: profit_rub
+        device_class: monetary
+        state_class: total
+        unit_of_measurement: "RUB"
+        icon: mdi:cash-multiple
+        state: >
+          {% set income = states('sensor.daily_income_rub') | float(0) %}
+          {% set cost = states('input_number.daily_energy_cost_yesterday_rub') | float(0) %}
+          {{ (income - cost) | round(2) }}
+
+      # 5.2 Прибыль за день ($)
+      - name: "Profit (USD)"
+        unique_id: profit_usd
+        device_class: monetary
+        state_class: total
+        unit_of_measurement: "USD"
+        icon: mdi:cash-usd
+        state: >
+          {% set profit_rub = states('sensor.profit_rub') | float(0) %}
+          {% set usd_rub = states('sensor.cryptoinfo_usd_rub_usd_coin_rub') | float(1) %}
+          {{ (profit_rub / usd_rub) | round(2) }}
+
+
+      # 6.1 Средняя производительность ($/кВт·ч) — за всё время
+      - name: "Avg Productivity (USD/kWh)"
+        unique_id: avg_productivity_usd_kwh
+        state_class: measurement
+        unit_of_measurement: "$/kWh"
+        icon: mdi:trending-up
+        state: >
+          {% set stats = state_attr('sensor.productivity_usd_kwh', 'statistics') | default([]) %}
+          {% set data = stats | map(attribute='mean') | select('gt', 0.0001) | list %}
+          {% if data %}
+            {{ (data | sum / data | length) | round(2) }}
+          {% else %}
+            0.0
+          {% endif %}
+
+      # 6.2 Средняя производительность (₽/кВт·ч) — за всё время
+      - name: "Avg Productivity (RUB/kWh)"
+        unique_id: avg_productivity_rub_kwh
+        state_class: measurement
+        unit_of_measurement: "₽/kWh"
+        icon: mdi:trending-up
+        state: >
+          {% set stats = state_attr('sensor.productivity_rub_kwh', 'statistics') | default([]) %}
+          {% set data = stats | map(attribute='mean') | select('gt', 0.0001) | list %}
+          {% if data %}
+            {{ (data | sum / data | length) | round(2) }}
+          {% else %}
+            0.0
+          {% endif %}          
+
+      # 7.1 Суммарная стоимость электроэнергии (₽)
+      - name: "Total Energy Cost (RUB)"
+        unique_id: total_energy_cost_rub
+        device_class: monetary
+        state_class: total
+        unit_of_measurement: "RUB"
+        attributes:
+          last_reset: "1970-01-01T00:00:00+00:00"
+        icon: mdi:transmission-tower
+        state: >
+          {% set offset = states('input_number.total_energy_cost_offset_rub') | float(0) %}
+          {% set kwh = states('sensor.energy_total_kwh') | float(0) %}
+          {% set tariff = states('input_number.electricity_tariff_rub_kwh') | float(5.2) %}
+          {{ (offset + kwh * tariff) | round(2) }}
+
+      # 7.2 Итоговая прибыль (₽): доход - расходы
+      - name: "Net Profit (RUB)"
+        unique_id: net_profit_rub
+        device_class: monetary
+        state_class: total
+        unit_of_measurement: "RUB"
+        attributes:
+          last_reset: "1970-01-01T00:00:00+00:00"
+        icon: mdi:chart-gantt
+        state: >
+          {% set total_income = states('sensor.total_income_rub') | float(0) %}
+          {% set total_cost = states('sensor.total_energy_cost_rub') | float(0) %}
+          {{ (total_income - total_cost) | round(2) }}
+
+      # 7.3 Итоговая прибыль ($): доход - расходы
+      - name: "Net Profit (USD)"
+        unique_id: net_profit_usd
+        device_class: monetary
+        state_class: total
+        unit_of_measurement: "USD"
+        attributes:
+          last_reset: "1970-01-01T00:00:00+00:00"
+        icon: mdi:chart-line
+        state: >
+          {% set net_rub = states('sensor.net_profit_rub') | float(0) %}
+          {% set usd_rub = states('sensor.cryptoinfo_usd_rub_usd_coin_rub') | float(1) %}
+          {{ (net_rub / usd_rub) | round(2) }}
+
+      # 8.1 Окупаемость в днях
+      - name: "Payback Period"
+        unique_id: payback_days
+        device_class: duration
+        state_class: measurement
+        unit_of_measurement: "d"   # ← КЛЮЧЕВОЕ ИЗМЕНЕНИЕ: "d", а не "days"
+        icon: mdi:timer-sand
+        state: >
+          {% set asic = 3000.0 %}
+          {% set paid_btc = states('sensor.emcd_btc_total_paid') | float(0.0) %}
+          {% set price = states('sensor.cryptoinfo_main_btc_stash_bitcoin_usd') | float(0.0) %}
+          {% set daily_btc = states('sensor.emcd_btc_last_daily_income') | float(0.0) %}
+          
+          {% set paid_usd = paid_btc * price %}
+          {% set daily_usd = daily_btc * price %}
+          
+          {% if daily_usd > 0.1 and price > 1 %}
+            {% set remaining = (asic - paid_usd) if asic > paid_usd else 0.0 %}
+            {% set days = remaining / daily_usd %}
+            {{ '%.1f' | format(days) }}
+          {% else %}
+            {{ '9999.0' }}
+          {% endif %}
+
+# === Шаблон-сенсоры: Viabtc — зеркало EMCD-логики ===
+  - sensor:
+      # 💰 Суточный доход в рублях (Viabtc)
+      - name: "Viabtc Daily Income Rub"
+        unique_id: viabtc_daily_income_rub
+        device_class: monetary
+        state_class: total
+        unit_of_measurement: "RUB"
+        state: >
+          {% set btc_usd = states('sensor.cryptoinfo_main_btc_stash_bitcoin_usd') | float(0) %}
+          {% set usd_rub = states('sensor.cryptoinfo_usd_rub_usd_coin_rub') | float(0) %}
+          {% set income_btc = states('sensor.viabtc_btc_last_daily_income') | float(0) %}
+          {{ (income_btc * btc_usd * usd_rub) | round(2) }}
+
+      # 💰 Общий доход за всё время (₽) — Viabtc
+      - name: "Viabtc Total Income Rub"
+        unique_id: viabtc_total_income_rub
+        device_class: monetary
+        state_class: total
+        unit_of_measurement: "RUB"
+        state: >
+          {% set total_paid_btc = states('sensor.viabtc_btc_balance') | float(0) + states('sensor.viabtc_btc_unpaid') | float(0) %}
+          {% set btc_usd = states('sensor.cryptoinfo_main_btc_stash_bitcoin_usd') | float(0) %}
+          {% set usd_rub = states('sensor.cryptoinfo_usd_rub_usd_coin_rub') | float(0) %}
+          {{ (total_paid_btc * btc_usd * usd_rub) | round(2) }}
+
+      # 🔌 Энергоэффективность (W/TH) — за вчера (Viabtc)
+      - name: "Viabtc Efficiency (W/TH)"
+        unique_id: viabtc_efficiency_w_th
+        state_class: measurement
+        unit_of_measurement: "W/TH"
+        icon: mdi:leaf
+        state: >
+          {% set energy_kwh = states('input_number.energy_yesterday_kwh') | float(0) %}
+          {% set hashrate_ths = states('sensor.viabtc_btc_hashrate_24h') | float(0) %}
+          {% if energy_kwh > 0 and hashrate_ths > 0 %}
+            {{ (energy_kwh / (hashrate_ths * 24)) * 1000 | round(2) }}
+          {% else %}
+            0
+          {% endif %}
+
+      # 💰 Производительность (₽/кВт·ч) — за вчера (Viabtc)
+      - name: "Viabtc Productivity (RUB/kWh)"
+        unique_id: viabtc_productivity_rub_kwh
+        state_class: measurement
+        unit_of_measurement: "₽/kWh"
+        icon: mdi:currency-rub
+        state: >
+          {% set usd_rub = states('sensor.cryptoinfo_usd_rub_usd_coin_rub') | float(0) %}
+          {% set income_btc = states('sensor.viabtc_btc_last_daily_income') | float(0) %}
+          {% set btc_usd = states('sensor.cryptoinfo_main_btc_stash_bitcoin_usd') | float(0) %}
+          {% set energy_kwh = states('input_number.energy_yesterday_kwh') | float(0.001) %}
+          {% if energy_kwh > 0 %}
+            {{ (income_btc * btc_usd * usd_rub / energy_kwh) | round(2) }}
+          {% else %}
+            0
+          {% endif %}
+
+      # 💰 Прибыль за день (₽) — Viabtc
+      - name: "Viabtc Profit (RUB)"
+        unique_id: viabtc_profit_rub
+        device_class: monetary
+        state_class: total
+        unit_of_measurement: "RUB"
+        icon: mdi:cash-multiple
+        state: >
+          {% set income = states('sensor.viabtc_daily_income_rub') | float(0) %}
+          {% set cost = states('input_number.daily_energy_cost_yesterday_rub') | float(0) %}
+          {{ (income - cost) | round(2) }}
+
+      # 💰 Итоговая прибыль (₽): доход - расходы — Viabtc
+      - name: "Viabtc Net Profit (RUB)"
+        unique_id: viabtc_net_profit_rub
+        device_class: monetary
+        state_class: total
+        unit_of_measurement: "RUB"
+        attributes:
+          last_reset: "1970-01-01T00:00:00+00:00"
+        icon: mdi:chart-gantt
+        state: >
+          {% set total_income = states('sensor.viabtc_total_income_rub') | float(0) %}
+          {% set total_cost = states('sensor.total_energy_cost_rub') | float(0) %}
+          {{ (total_income - total_cost) | round(2) }}
+
+      # ⏳ Окупаемость в днях — Viabtc
+      - name: "Viabtc Payback Period"
+        unique_id: viabtc_payback_days
+        device_class: duration
+        state_class: measurement
+        unit_of_measurement: "d"
+        icon: mdi:timer-sand
+        state: >
+          {% set asic_cost_usd = 3000.0 %}
+          {% set btc_usd = states('sensor.cryptoinfo_main_btc_stash_bitcoin_usd') | float(0) %}
+          {% set daily_btc = states('sensor.viabtc_btc_last_daily_income') | float(0) %}
+          {% set paid_btc = states('sensor.viabtc_btc_balance') | float(0) + states('sensor.viabtc_btc_unpaid') | float(0) %}
+          
+          {% set paid_usd = paid_btc * btc_usd %}
+          {% set daily_usd = daily_btc * btc_usd %}
+          
+          {% if daily_usd > 0.1 and btc_usd > 1 %}
+            {% set remaining = (asic_cost_usd - paid_usd) if asic_cost_usd > paid_usd else 0.0 %}
+            {% set days = remaining / daily_usd %}
+            {{ '%.1f' | format(days) }}
+          {% else %}
+            {{ '9999.0' }}
+          {% endif %}

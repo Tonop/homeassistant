@@ -1,0 +1,137 @@
+
+# Loads default set of integrations. Do not remove.
+default_config:
+
+# Load frontend themes from the themes folder
+frontend:
+  themes: !include_dir_merge_named themes
+
+# My own handmade automations
+automation manual: !include_dir_merge_list automations/
+automation asic: !include_dir_merge_list automations/asic/
+
+# Automations I create in the UI
+automation ui: !include automations.yaml
+
+# Подключение скриптов из папки
+script manual: !include_dir_merge_named scripts/
+script asic: !include_dir_merge_named scripts/asic/
+
+# Scripts I create in the UI
+script: !include scripts.yaml
+
+# Scenes I create in the UI
+scene: !include scenes.yaml
+
+# Подключение шаблонов-сенсоров из папки
+# template: !include_dir_merge_list template_sensors/
+# template asic: !include_dir_merge_list template_sensors/asic/
+
+# Templates I create in the UI
+template: !include template.yaml
+
+# Подключение rest-сенсоров из папки
+# rest: !include_dir_merge_list rest_sensors/
+# rest asic: !include_dir_merge_list rest_sensors/asic/
+
+# Templates I create in the UI
+# rest: !include rest.yaml
+
+
+logger:
+  default: info
+  logs:
+    custom_components.whatsminer: debug
+    custom_components.whatsminer.pywhatsminer: debug
+    custom_components.cryptoinfo: debug
+    custom.asic_protection: warning
+    custom.asic_hang: warning
+    custom.asic_optimization: info
+      
+homeassistant:
+  packages: !include_dir_named packages/
+  
+# === Recorder: настройка сбора статистики ===
+#recorder:
+#  purge_keep_days: 30  # ← настройте по желанию
+#  include:
+#    entities:
+#      - sensor.efficiency_rub_per_kwh_today
+#      - sensor.energy_total_kwh
+#      - sensor.whatsminer_192_168_1_39_power_consumption
+#      - sensor.energy_total_kwh_cost
+#      - sensor.profit_rub
+#      - sensor.productivity_rub_per_kwh
+#      - sensor.efficiency_w_per_th
+
+# The HTTP configuration in configuration.yaml has already been migrated and is now being ignored. Please remove the http: block from your configuration.yaml. Manage the HTTP configuration from the UI under Settings > System > Network.  
+# http:
+#   use_x_forwarded_for: true
+#   trusted_proxies:
+#     - 127.0.0.1
+    
+#lovelace:
+#  mode: yaml
+# Example configuration.yaml entry
+
+# Подключение binary-сущностей
+binary_sensor: !include binary_sensor.yaml
+
+# Подключение select-сущностей
+#input_select: !include input_select.yaml
+
+# Подключение input-сущностей
+input_number: !include input_number.yaml
+
+# Подключение input-сущностей
+input_text: !include input_text.yaml
+
+# Подключение input-сущностей
+input_boolean:
+  bathroom_fan_wait:
+    name: "Ванная: Ожидание вентилятора"
+    icon: mdi:fan-clock
+    initial: off
+
+influxdb:
+  #api_version: 2
+  #ssl: false
+  #host: influxdb
+  #port: 8086
+  #token: lx7lLWns3SZnONCcqTzsORSzaYGVW8kclnm-AagNIdrwZB3iOEjrMK9yIoByZGP3llkSzbACJk3pO7uRtvtQOg==
+  #organization: homeassistant
+  #bucket: homeassistant
+  tags:
+    source: HA
+  tags_attributes:
+    - friendly_name
+  default_measurement: units
+  exclude:
+    entities:
+      - zone.home  
+    domains:
+      - sun
+      - zone
+      - persistent_notification
+      - camera
+      - update
+      - weather
+      - person
+    entity_globs:
+      - "*.battery_level" # Если не хотите хранить историю уровня заряда каждого устройства
+      - "device_tracker.*" # Трекеры создают много шума
+  include:
+    domains:
+      - sensor
+      - binary_sensor
+#      - light
+#      - switch
+    entities:
+      - sensor.whatsminer_192_168_1_39_average_frequency
+      - sensor.whatsminer_192_168_1_39_chip_temperature_max
+      - sensor.whatsminer_192_168_1_39_power_rate
+      - sensor.whatsminer_192_168_1_39_hashrate_average
+      - sensor.whatsminer_192_168_1_39_hashrate_realtime
+      - sensor.whatsminer_192_168_1_39_input_voltage
+      - sensor.whatsminer_192_168_1_39_power_consumption
+      - sensor.whatsminer_192_168_1_39_psu_temperature

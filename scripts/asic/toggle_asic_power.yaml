@@ -1,0 +1,35 @@
+# scripts/asic/toggle_asic_power.yaml
+toggle_asic_power:
+  alias: "🔀 Переключение питания ASIC (безопасное)"
+  description: "Безопасное переключение питания ASIC с проверкой состояния"
+  sequence:
+    - alias: "Определение текущего состояния"
+      variables:
+        current_state: "{{ states('sensor.whatsminer_power_state') | default('unknown') }}"
+
+    - choose:
+        - alias: "Выключение при включённом состоянии"
+          conditions:
+            - condition: template
+              value_template: "{{ current_state == 'on' }}"
+          sequence:
+            - service: automation.turn_on
+              target:
+                entity_id: automation.vykliuchenie_asic_bezopasnoe_po_temperature
+
+        - alias: "Включение при выключенном состоянии"
+          conditions:
+            - condition: template
+              value_template: "{{ current_state == 'off' }}"
+          sequence:
+            - service: automation.turn_on
+              target:
+                entity_id: automation.vkliuchenie_asic_s_predpuskovoi_podgotovkoi
+
+      default:
+        - alias: "Неизвестное состояние — логирование"
+          service: system_log.write
+          data:
+            logger: custom.asic_toggle
+            level: "warning"
+            message: "Неизвестное состояние power_state: {{ current_state }}"

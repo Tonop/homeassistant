@@ -1,0 +1,133 @@
+# scripts/asic/send_universal_notification.yaml
+send_asic_notification:
+  alias: '📤 Универсальное уведомление о состоянии ASIC'
+  description: 'Единый скрипт для всех типов уведомлений.'
+  fields:
+    operation_name:
+      description: 'Название операции (обязательно)'
+      example: 'Безопасное выключение'
+    mode_prefix:
+      description: 'Префикс режима: [День]/[Ночь] (опционально)'
+      example: '[День]'
+      default: ''
+    power_limit:
+      description: 'Лимит мощности (опционально)'
+      example: 7700
+      default: null
+    power_mode:
+      description: 'Режим работы майнера (опционально)'
+      example: 'high'
+      default: null
+    forecast_temp:
+      description: 'Прогноз температуры (+3ч) (опционально)'
+      example: -5.3
+      default: null
+    current_temp:
+      description: 'Текущая температура на улице (опционально)'
+      example: -7.1
+      default: null
+    chip_temp:
+      description: 'Температура чипов (опционально)'
+      example: 65.2
+      default: null
+    psu_temp:
+      description: 'Температура блока питания (опционально)'
+      example: 42.1
+      default: null
+    voltage:
+      description: 'Напряжение на входе в блока питания (опционально)'
+      example: 342.1
+      default: null  
+
+  sequence:
+    - variables:
+        # === Защита всех входных параметров от 'undefined' ===
+        # Критически важные параметры с дефолтами
+        safe_mode_prefix: "{{ mode_prefix | default('[Режим: ⊘]') | trim }}"
+        safe_operation_name: "{{ operation_name | default('Операция: ⊘') | trim }}"
+        # Формирование заголовка с гарантией непустого значения
+        title_prefix: "{{ (safe_mode_prefix + ' ') if safe_mode_prefix else '' }}"
+        title: "{{ title_prefix }}{{ safe_operation_name }} | {{ now().strftime('%H:%M') }}"        
+        # Все остальные параметры с дефолтами (собираются из системы)
+        safe_power_limit: "{{ power_limit | default(none) }}"
+        safe_power_mode: "{{ power_mode | default(none) }}"
+        safe_forecast_temp: "{{ forecast_temp | default(none) }}"
+        safe_current_temp: "{{ current_temp | default(none) }}"
+        safe_chip_temp: "{{ chip_temp | default(none) }}"
+        safe_psu_temp: "{{ psu_temp | default(none) }}"
+        safe_voltage: "{{ voltage | default(none) }}"
+
+        # === Постоянные данные ===
+        asic_power_state: "{{ states('switch.whatsminer_power_control') | default('unknown') }}"
+        voltage: "{{ states('sensor.whatsminer_192_168_1_39_input_voltage') | float(0) }}"
+
+        # === Обработка числовых значений ===
+        final_power_limit: >
+          {% if safe_power_limit != none %}
+            {{ safe_power_limit | float(0) }}
+          {% else %}
+            {{ states('number.whatsminer_192_168_1_39_power_limit_set') | float(0) }}
+          {% endif %}
+
+        final_power_mode: "{{ safe_power_mode if safe_power_mode != none else states('select.whatsminer_192_168_1_39_power_mode') | default('unknown') }}"
+
+        final_forecast_temp: >
+          {% if safe_forecast_temp != none %}
+            {{ safe_forecast_temp | float(-99) }}
+          {% else %}
+            {% set v = state_attr('sensor.weather_summary', 'hour_3_temperature') %}
+            {{ v | float(-99) if v not in ('', 'unknown', 'unavailable') else -99 }}
+          {% endif %}
+
+        final_current_temp: "{{ safe_current_temp | float(-99) if safe_current_temp != none else state_attr('weather.forecast_home_assistant', 'temperature') | float(-99) }}"
+        final_chip_temp: "{{ safe_chip_temp | float(-99) if safe_chip_temp != none else states('sensor.whatsminer_192_168_1_39_chip_temperature_max') | float(-99) }}"
+        final_psu_temp: "{{ safe_psu_temp | float(-99) if safe_psu_temp != none else states('sensor.whatsminer_192_168_1_39_psu_temperature') | float(-99) }}"
+        final_voltage: "{{ safe_voltage | float(-99) if safe_voltage != none else states('sensor.whatsminer_192_168_1_39_input_voltage') | float(-99) }}"
+
+        # === Формирование сообщения ===
+#        title_prefix: "{{ safe_mode_prefix + ' ' if safe_mode_prefix else '' }}"
+#        title: "{{ title_prefix }}{{ safe_operation_name }}"
+        message_parts: >
+          {{
+            [
+              "Состояние: " + asic_power_state,
+              "Режим: " + final_power_mode,
+              "Лимит: " + (final_power_limit | round | string) + " Вт",
+              "Напряжение: " + (final_voltage | round(1) | string) + " В"
+            ] +
+            (["Прогноз (+3ч): " + (final_forecast_temp | round(1) | string) + "°C"] if final_forecast_temp > -99 else []) +
+            (["Текущая: " + (final_current_temp | round(1) | string) + "°C"] if final_current_temp > -99 else []) +
+            (["Чипы: " + (final_chip_temp | round(1) | string) + "°C"] if final_chip_temp > -99 else []) +
+            (["PSU: " + (final_psu_temp | round(1) | string) + "°C"] if final_psu_temp > -99 else [])
+          }}
+        message: "{{ message_parts | join(', ') }}"
+
+    # Уведомление на TV — только если включён
+    - choose:
+        - conditions:
+            - condition: state
+              entity_id: media_player.lg_webos_tv_oled55a2rla
+              state: "playing"
+          sequence:
+            - service: notify.lg_webos_tv_oled55a2rla
+              data:
+                title: "{{ title }}"
+                message: "{{ message }}"
+
+    # Уведомления на телефон и в интерфейс — всегда
+    - service: notify.mobile_app_iphone_james
+      data:
+        title: "{{ title }}"
+        message: "{{ message }}"
+
+    - service: notify.persistent_notification
+      data:
+        title: "{{ title }}"
+        message: "{{ message }}"
+        
+    # Уведомление в Telegram чат
+    - service: notify.send_message
+      data:
+        title: "{{ title }}"
+        message: "{{ message }}"
+        entity_id: notify.myhomeassistantbot_herle_burzui_1876900696

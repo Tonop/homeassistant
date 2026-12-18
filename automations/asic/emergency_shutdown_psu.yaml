@@ -1,0 +1,24 @@
+# automations/asic/emergency_shutdown_psu.yaml
+- alias: '🛡️ Аварийное выключение: Перегрев PSU'
+  id: emergency_shutdown_psu
+  description: 'Выключает ASIC, если температура блока питания превысила 60°C.'
+  trigger:
+    - platform: numeric_state
+      entity_id: sensor.whatsminer_192_168_1_39_psu_temperature
+      above: 60
+      for:
+        minutes: 1
+  condition:
+    - condition: state
+      entity_id: switch.whatsminer_power_control
+      state: "on"
+  action:
+    - alias: '⚡ Выполнение безопасного выключения'
+      service: script.safe_asic_shutdown
+
+    - alias: '📤 Отправка аварийного уведомления'
+      service: script.send_asic_notification
+      data:
+        operation_name: "⚠️ АВАРИЯ: ASIC выключен из-за перегрева!"
+        chip_temp: "{{ states('sensor.whatsminer_192_168_1_39_chip_temperature_max') | float }}"
+        psu_temp: "{{ states('sensor.whatsminer_192_168_1_39_psu_temperature') | float }}"

@@ -1,0 +1,20 @@
+# input_number.yaml
+night_power_offset:
+  name: 'Снижение мощности в ночном режиме'
+  min: 0
+  max: 8000
+  step: 500
+  mode: box
+  initial: 2000
+  unit_of_measurement: 'Вт'
+  icon: 'mdi:battery-clock'
+
+asic_target_power_limit:
+  name: "Целевой лимит мощности ASIC"
+  min: 500
+  max: 9900
+  step: 100
+  mode: box
+  initial: 1000
+  unit_of_measurement: "Вт"
+  icon: 'mdi:car-speed-limiter'

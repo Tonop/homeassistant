@@ -1,0 +1,12 @@
+{
+  "domain": "pyasic",
+  "name": "pyasic",
+  "version": "1.0.0",
+  "config_flow": true,
+  "actions": "actions.py",
+  "dependencies": [],
+  "codeowners": ["nukyp@rambler.ru"],
+  "documentation": "https://github.com/tonop/pyasic",
+  "iot_class": "local_polling",
+  "requirements": []
+}

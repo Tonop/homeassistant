@@ -1,0 +1,40 @@
+# /config/scripts/zwave_full_sync.yaml
+zwave_full_sync:
+  alias: '🔄 Полная синхронизация Z-Wave JS'
+  description: 'Динамически находит и обновляет состояния всех Z-Wave устройств'
+  sequence:
+    - alias: '🔍 Фильтрация Z-Wave устройств'
+      variables:
+        # Получаем все switch устройства
+        all_switches: >
+          {{ states.switch | map(attribute='entity_id') | list }}
+        
+        # Получаем все устройства интеграции Z-Wave JS
+        zwave_entities: >
+          {{ integration_entities('zwave_js') | list }}
+        
+        # Оставляем только пересечение (Z-Wave switch устройства)
+        zwave_switches: >
+          {{ all_switches | intersect(zwave_entities) | list }}
+
+    - alias: '📡 Обновление значений Z-Wave устройств'
+      service: zwave_js.refresh_value
+      data:
+        refresh_all_values: false
+        entity_id: '{{ zwave_switches }}'
+
+    - alias: '⏱️ Ожидание ответа от контроллера'
+      delay: { seconds: 10 }
+
+    - alias: '📊 Логирование результатов'
+      service: system_log.write
+      data:
+        message: 'Z-Wave Sync: Обновлено {{ zwave_switches | length }} устройств из {{ all_switches | length }}'
+        level: info
+
+    - alias: '📬 Уведомление о результатах'
+      service: persistent_notification.create
+      data:
+        title: '🔄 Z-Wave Синхронизация'
+        message: 'Обновлено {{ zwave_switches | length }} устройств из {{ all_switches | length }}'
+        notification_id: 'zwave_sync_result'

@@ -1,0 +1,47 @@
+#  scripts/asic/restart_asic_on_hang.yaml
+restart_asic_on_hang:
+  alias: "🔄 Перезапуск ASIC при зависании"
+  description: "Безопасный перезапуск ASIC после обнаружения простоя >30 мин при включённом питании"
+  fields:
+    reason:
+      description: "Причина перезапуска для логирования"
+      example: "power_off_30min_while_online"
+      default: "unknown"
+    duration_minutes:
+      description: "Длительность простоя в минутах"
+      example: 30
+      default: 30
+
+  sequence:
+    - alias: "📥 Сбор диагностических данных"
+      variables:
+        chip_temp: "{{ states('sensor.whatsminer_192_168_1_39_chip_temperature_max') | float(0) }}"
+        psu_temp: "{{ states('sensor.whatsminer_192_168_1_39_psu_temperature') | float(0) }}"
+        voltage: "{{ states('sensor.whatsminer_192_168_1_39_input_voltage') | float(0) }}"
+        current_power: "{{ states('sensor.whatsminer_power_state') | float(0) }}"
+
+    - alias: "📝 Аудит: запись в системный лог"
+      service: system_log.write
+      data:
+        logger: custom.asic_hang
+        level: "warning"
+        message: >
+          [HANG DETECTED] Причина: {{ reason }}, 
+          Длительность: {{ duration_minutes }} мин,
+          Чипы: {{ chip_temp }}°C, PSU: {{ psu_temp }}°C, 
+          Напряжение: {{ voltage }} В
+
+    - alias: "📤 Отправка уведомления о зависании"
+      service: script.send_asic_notification
+      data:
+        operation_name: "🔄 Аварийный перезапуск"
+        mode_prefix: "[АВАРИЯ]"
+        chip_temp: "{{ chip_temp }}"
+        psu_temp: "{{ psu_temp }}"
+        voltage: "{{ voltage }}"
+        current_temp: "{{ duration_minutes }}"  # Используем для отображения длительности
+
+    - alias: "⚡ Аппаратный перезапуск через кнопку reboot"
+      service: button.press
+      target:
+        entity_id: button.whatsminer_192_168_1_39_reboot

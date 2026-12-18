@@ -1,0 +1,106 @@
+{
+  "config": {
+    "step": {
+      "auth": {
+        "data": {
+          "use_defaults": "Use default passwords and timeouts",
+          "rpc_password": "RPC Password (WhatsMiner)",
+          "api_timeout": "API Timeout (seconds)",
+          "ping_timeout": "Ping Timeout (seconds)",
+          "ping_retries": "Ping Retries"
+        },
+        "data_description": {
+          "use_defaults": "✓ Recommended for standard setups",
+          "rpc_password": "Leave blank to use 'admin'",
+          "api_timeout": "Default: 5",
+          "ping_timeout": "Default: 3",
+          "ping_retries": "Default: 1"
+        }
+      },
+      "user": {
+        "menu_options": {
+          "manual": "Enter IP manually",
+          "scan": "Scan local network"
+        }
+      },
+      "manual": {
+        "data": {
+          "host": "[%key:common::config_flow::data::host%]"
+        }
+      },
+      "scan": {
+        "data": {
+          "miner": "Select miner"
+        },
+        "description": "Found {found_count} miner(s) in your network."
+      }
+    },
+    "error": {
+      "cannot_connect": "[%key:common::config_flow::error::cannot_connect%]",
+      "invalid_host": "Invalid host/IP address.",
+      "no_miners_found": "No WhatsMiner devices found.",
+      "scan_failed": "Network scan failed.",
+      "scan_timeout": "Scan timed out."
+    },
+    "abort": {
+      "no_miners_found": "No WhatsMiner devices found.",
+      "scan_failed": "Scan failed — check network permissions.",
+      "scan_timeout": "Scan timed out — try again."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "name": "Status"
+      },
+      "uptime": {
+        "name": "Uptime"
+      },
+      "hashrate": {
+        "name": "Hashrate"
+      },
+      "efficiency": {
+        "name": "Efficiency"
+      },
+      "power": {
+        "name": "Power"
+      },
+      "power_limit": {
+        "name": "Power Limit"
+      },
+      "env_temp": {
+        "name": "Ambient Temperature"
+      },
+      "board_temp_avg": {
+        "name": "Board Average Temperature"
+      },
+      "chip_temp_avg": {
+        "name": "Chip Average Temperature"
+      },
+      "frequency_avg": {
+        "name": "Average Frequency"
+      },
+      "voltage_input": {
+        "name": "Input Voltage"
+      },
+      "current": {
+        "name": "Current"
+      }
+    },
+    "switch": {
+      "mining": {
+        "name": "Mining"
+      }
+    },
+    "select": {
+      "mining_mode": {
+        "name": "Mining Mode"
+      }
+    },
+    "number": {
+      "power_limit": {
+        "name": "Power Limit"
+      }
+    }
+  }
+}

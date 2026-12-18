@@ -1,0 +1,11 @@
+{
+"domain": "whatsminer",
+"name": "Whatsminer",
+"version": "1.0.0",
+"config_flow": true,
+"dependencies": [],
+"codeowners": ["@you"],
+"documentation": "https://github.com/you/whatsminer-ha",
+"iot_class": "local_polling",
+"requirements": ["passlib>=1.7.4", "pycryptodome>=3.10.0", "networkscan==1.0.9"]
+}

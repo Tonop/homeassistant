@@ -1,0 +1,81 @@
+# automations/asic/asic_hang_monitor.yaml
+- alias: "🔍 Мониторинг зависания ASIC (каждые 60 мин)"
+  id: asic_hang_monitor
+  description: "Обнаруживает зависание: питание вкл + онлайн + (статус off ИЛИ мощность < 50Вт)"
+  trigger:
+    - platform: time_pattern
+      hours: 1
+      id: "periodic_check"
+
+  mode: single
+  max_exceeded: silent
+
+  action:
+    # 1. Проверка rate limit (макс. 1 раз в 30 мин)
+    - alias: "🛡️ Проверка защиты от частых перезапусков"
+      if:
+        - condition: template
+          value_template: >
+            {% set last = state_attr('script.restart_asic_on_hang', 'last_triggered') %}
+            {% if last is none %}
+              {{ true }}
+            {% else %}
+              {{ (as_timestamp(now()) - as_timestamp(last)) | int > 1800 }}
+            {% endif %}
+
+      then:
+        # 2. Проверка критериев зависания
+        - alias: "🔍 Проверка критериев зависания"
+          if:
+            - condition: state
+              entity_id: switch.whatsminer_power_control
+              state: "on"
+              for:
+                minutes: 5
+              alias: "Питание включено >5 мин"
+            
+            - condition: state
+              entity_id: binary_sensor.192_168_1_39
+              state: "on"
+              for:
+                minutes: 30
+              alias: "ASIC онлайн >30 мин"
+            
+            # Логическое ИЛИ для проверки мощности
+            - condition: or
+              conditions:
+                - condition: state
+                  entity_id: sensor.whatsminer_power_state
+                  state: "off"
+                  for:
+                    minutes: 30
+                  alias: "Статус мощности 'off' >30 мин"
+                
+                - condition: numeric_state
+                  entity_id: sensor.whatsminer_192_168_1_39_power_consumption
+                  below: 50
+                  alias: "Потребление < 50 Вт (режим suspended)"
+
+          then:
+            - alias: "📥 Сбор диагностических данных"
+              variables:
+                chip_temp: "{{ states('sensor.whatsminer_192_168_1_39_chip_temperature_max') | float(0) }}"
+                psu_temp: "{{ states('sensor.whatsminer_192_168_1_39_psu_temperature') | float(0) }}"
+                voltage: "{{ states('sensor.whatsminer_192_168_1_39_input_voltage') | float(0) }}"
+
+            - alias: "⚠️ Запуск процедуры восстановления"
+              service: script.restart_asic_on_hang
+              data:
+                reason: "power_off_or_low_consumption_30min"
+                duration_minutes: 30
+                chip_temp: "{{ chip_temp }}"
+                psu_temp: "{{ psu_temp }}"
+                voltage: "{{ voltage }}"
+
+      else:
+        - alias: "⛔ Rate limit сработал"
+          service: system_log.write
+          data:
+            logger: custom.asic_hang
+            level: "warning"
+            message: "Перезапуск ASIC отклонен — менее 30 мин с последнего раза"

@@ -1,0 +1,154 @@
+    # EMCD.io Integration — REST + Template Sensors
+# Источник: https://api.emcd.io/docs
+
+#rest:
+  # ——— 1. Общие данные (баланс, reward, paid) ———
+- resource: https://api.emcd.io/v2/info/5cee3118-e867-40cf-960b-88df8b785642
+  method: GET
+  scan_interval: 1800
+  headers:
+    Accept: application/json
+  sensor:
+    - name: "EMCD BTC Balance"
+      unique_id: emcd_btc_balance
+      value_template: >-
+        {% if value_json.coins.btc is defined %}
+          {{ value_json.coins.btc.balance | float(0) }}
+        {% else %}0{% endif %}
+      unit_of_measurement: "BTC"
+      device_class: monetary
+      icon: mdi:bitcoin
+
+    - name: "EMCD BTC Total Reward"
+      unique_id: emcd_btc_total_reward
+      value_template: >-
+        {% if value_json.coins.btc is defined %}
+          {{ value_json.coins.btc.total_reward | float(0) }}
+        {% else %}0{% endif %}
+      unit_of_measurement: "BTC"
+      icon: mdi:cash-multiple
+
+    - name: "EMCD BTC Total Paid"
+      unique_id: emcd_btc_total_paid
+      value_template: >-
+        {% if value_json.coins.btc is defined %}
+          {{ value_json.coins.btc.total_paid | float(0) }}
+        {% else %}0{% endif %}
+      unit_of_measurement: "BTC"
+      icon: mdi:bank-transfer
+
+    - name: "EMCD BTC Min Payout"
+      unique_id: emcd_btc_min_payout
+      value_template: >-
+        {% if value_json.coins.btc is defined %}
+          {{ value_json.coins.btc.min_payout | float(0) }}
+        {% else %}0{% endif %}
+      unit_of_measurement: "BTC"
+      icon: mdi:alert-decagram
+
+# ——— 2. Воркеры и хешрейт ———
+- resource: https://api.emcd.io/v1/btc/workers/5cee3118-e867-40cf-960b-88df8b785642
+  method: GET
+  scan_interval: 1800
+  headers:
+    Accept: application/json
+  sensor:
+    - name: "EMCD BTC Workers: Active"
+      unique_id: emcd_btc_workers_active
+      value_template: "{{ value_json.total_count.active | int(0) }}"
+      icon: mdi:cpu-64-bit
+
+    - name: "EMCD BTC Workers: Total"
+      unique_id: emcd_btc_workers_total
+      value_template: "{{ value_json.total_count.all | int(0) }}"
+      icon: mdi:server-network
+
+    - name: "EMCD BTC Hashrate (Current)"
+      unique_id: emcd_btc_hashrate_current
+      value_template: >-
+        {% set hr = value_json.total_hashrate.hashrate | int(0) %}
+        {{ (hr / 1e12) | round(2) }}
+      unit_of_measurement: "TH/s"
+      icon: mdi:flash
+
+    - name: "EMCD BTC Hashrate (1h avg)"
+      unique_id: emcd_btc_hashrate_1h
+      value_template: >-
+        {% set hr = value_json.total_hashrate.hashrate1h | int(0) %}
+        {{ (hr / 1e12) | round(2) }}
+      unit_of_measurement: "TH/s"
+      icon: mdi:chart-line
+
+    - name: "EMCD BTC Hashrate (24h avg)"
+      unique_id: emcd_btc_hashrate_24h
+      value_template: >-
+        {% set hr = value_json.total_hashrate.hashrate24h | int(0) %}
+        {{ (hr / 1e12) | round(2) }}
+      unit_of_measurement: "TH/s"
+      icon: mdi:history
+
+# ——— 3. Последняя выплата ———
+- resource: https://api.emcd.io/v1/btc/payouts/5cee3118-e867-40cf-960b-88df8b785642
+  method: GET
+  scan_interval: 1800
+  headers:
+    Accept: application/json
+  sensor:
+    - name: "EMCD BTC Last Payout Amount"
+      unique_id: emcd_btc_last_payout_amount
+      value_template: >-
+        {% if value_json.payouts | length > 0 %}
+          {{ value_json.payouts[0].amount | float(0) }}
+        {% else %}0{% endif %}
+      unit_of_measurement: "BTC"
+      icon: mdi:bank-transfer-out
+
+    - name: "EMCD BTC Last Payout Time"
+      unique_id: emcd_btc_last_payout_time
+      value_template: >-
+        {% set payouts = value_json.get('payouts', []) %}
+        {% if payouts and payouts[0].get('gmt_time') %}
+          {{ payouts[0].gmt_time.split('T')[0] }}
+        {% elif payouts and payouts[0].get('timestamp') %}
+          {{ (payouts[0].timestamp | int) | timestamp_custom('%Y-%m-%d') }}
+        {% else %}
+          fallback
+        {% endif %}
+      icon: mdi:clock-outline
+
+    - name: "EMCD BTC Last TXID"
+      unique_id: emcd_btc_last_txid
+      value_template: >-
+        {% if value_json.payouts | length > 0 %}
+          {{ value_json.payouts[0].txid | string | truncate(8, True, '…') }}
+        {% else %}—{% endif %}
+      icon: mdi:link-variant
+
+# ——— 4. Последнее вознаграждение (дневной доход) ———
+- resource: https://api.emcd.io/v1/btc/income/5cee3118-e867-40cf-960b-88df8b785642
+  method: GET
+  scan_interval: 1800
+  headers:
+    Accept: application/json
+  sensor:
+    - name: "EMCD BTC Last Daily Income"
+      unique_id: emcd_btc_last_daily_income
+      value_template: >-
+        {% if value_json.income | length > 0 %}
+          {{ value_json.income[0].income | float(0) }}
+        {% else %}0{% endif %}
+      unit_of_measurement: "BTC"
+      icon: mdi:bitcoin
+
+    - name: "EMCD BTC Last Income Date"
+      unique_id: emcd_btc_last_income_date
+      value_template: >-
+        {% set incomes = value_json.get('income', []) %}
+        {% if incomes and incomes[0].get('gmt_time') %}
+          {{ incomes[0].gmt_time.split('T')[0] }}
+        {% elif incomes and incomes[0].get('timestamp') %}
+          {{ (incomes[0].timestamp | int) | timestamp_custom('%Y-%m-%d') }}
+        {% else %}
+          fallback
+        {% endif %}
+      icon: mdi:calendar-today

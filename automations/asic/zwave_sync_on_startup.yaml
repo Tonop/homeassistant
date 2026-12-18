@@ -1,0 +1,27 @@
+# /config/automations/zwave_sync_on_startup.yaml
+- alias: '🏠 Синхронизация Z-Wave при запуске HA'
+  id: zwave_sync_on_ha_startup
+  description: 'Запускает синхронизацию после полной загрузки Z-Wave JS'
+  trigger:
+    - platform: homeassistant
+      event: start
+
+  condition:
+    # Ждем, пока интеграция Z-Wave JS не станет готова
+    - condition: template
+      value_template: "{{ is_state('sensor.z_wave_me_razberry_daughtercard_status', 'ready') }}" 
+      # sensor.z_wave_me_razberry_daughtercard_status - мой z-wave контроллер (USB стик):
+
+  action:
+    - alias: '⏳ Ожидание стабилизации сети'
+      delay: { seconds: 45 }
+
+    - alias: '🔄 Запуск скрипта синхронизации'
+      service: script.zwave_full_sync
+
+    - alias: '📤 Уведомление'
+      service: persistent_notification.create
+      data:
+        title: '🔄 Z-Wave Синхронизация'
+        message: 'Состояния устройств обновлены после перезагрузки HA'
+        notification_id: 'zwave_sync_complete'

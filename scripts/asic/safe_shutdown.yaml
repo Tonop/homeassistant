@@ -1,0 +1,44 @@
+# scripts/asic/safe_shutdown.yaml
+safe_asic_shutdown:
+  alias: '🔌 Безопасное выключение ASIC'
+  description: 'Выключает ASIC и ждет остывания перед отключением насосов.'
+  sequence:
+    - alias: '⚡ Отключение питания ASIC'
+      service: switch.turn_off
+      target:
+        entity_id: switch.whatsminer_power_control
+
+    - alias: '⏱️ Ожидание перехода в режим ожидания (3 мин)'
+      delay: { minutes: 3 }
+
+    - alias: '✅ Проверка: ASIC выключен'
+      condition: template
+      value_template: "{{ states('sensor.whatsminer_power_state') != 'on' }}"
+
+    - alias: '⏱️ Ожидание остывания чипов и PSU (цикл)'
+      repeat:
+        while:
+          - condition: template
+            value_template: >
+              {% set chip = states('sensor.whatsminer_192_168_1_39_chip_temperature_max') | float(999) %}
+              {% set psu  = states('sensor.whatsminer_192_168_1_39_psu_temperature') | float(999) %}
+              # Цикл продолжается, пока температура ВЫШЕ нормы (инверсия условия готовности)
+              {{ chip > 10 or psu >= 40 }}
+        sequence:
+          - delay: { minutes: 3 }
+
+    - alias: '✅ Проверка: ASIC выключен (перед отключением насосов)'
+      condition: template
+      value_template: "{{ states('sensor.whatsminer_power_state') != 'on' }}"
+
+    - alias: '💧 Отключение насосов системы охлаждения'
+      service: switch.turn_off
+      target:
+        entity_id:
+          - switch.nasos_teplogo_pola
+          - switch.kriptokotel_nasos
+
+    - alias: '📤 Отправка уведомления об успешном выключении'
+      service: script.send_asic_notification
+      data:
+        operation_name: "COMPLETED! 🔌 ASIC выключен. Насосы отключены, ASIC в режиме ожидания."

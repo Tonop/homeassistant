@@ -1,0 +1,118 @@
+# automations/asic/main_power_controller.yaml
+- alias: '🧠 Главный контроллер управления ASIC'
+  id: main_power_controller
+  description: 'Принимает решения о запуске/остановке на основе погоды и ручного управления.'
+  trigger:
+    # 1. Проверка прогноза погоды каждый час
+    - platform: time_pattern
+      hours: "*"
+      minutes: 5
+      id: "weather_check"
+
+    # 2. Ручное включение через UI/HomeKit
+    - platform: state
+      entity_id: switch.whatsminer_power_control
+      to: "on"
+      id: "manual_on"
+
+    # 3. Ручное выключение через UI/HomeKit (с задержкой 30 мин)
+    - platform: state
+      entity_id: switch.whatsminer_power_control
+      to: "off"
+      for:
+        minutes: 30
+      id: "manual_off"
+
+    # 4. Ручное включение через автомат
+    - platform: state
+      entity_id: binary_sensor.192_168_1_39
+      to: "on"
+      id: "asic_online" 
+ 
+  mode: queued
+  max: 10
+
+  actions:
+    - alias: "⏳ Задержка для обновления сенсоров"
+      delay: "00:03:00"  # 2 минуты для стабилизации данных
+      
+    - variables:
+        outdoor_temp: "{{ state_attr('sensor.weather_summary', 'hour_3_temperature') | float(99) }}"
+        kitchen_temp: "{{ states('sensor.datchik_temperatury_i_vlazhnosti_air_temperature') | float(0) }}"
+        is_night: "{{ (now().hour >= 18) or (now().hour < 6) }}"
+        asic_is_online: "{{ is_state('binary_sensor.192_168_1_39', 'on') }}"
+        asic_power_is_off: "{{ is_state('sensor.whatsminer_power_state', 'off') }}"
+
+    - choose:
+        # === УСЛОВИЕ ДЛЯ ВЫКЛЮЧЕНИЯ ПО ПОГОДЕ ИЛИ Температуре на кухне===
+        - alias: "Решение: ВЫКЛЮЧИТЬ ASIC (по погоде)"
+          conditions:
+            - condition: trigger
+              id: "weather_check"     
+            - condition: and
+              conditions:
+                # 🌡 Группа 1: Превышение порога уличной температуры
+                - "{{ (not is_night and outdoor_temp >= 15) or (is_night and outdoor_temp >= 10) }}"
+                # 🌡 Группа 2: Превышение порога температуры на кухне
+                - "{{ (not is_night and kitchen_temp >= 21) or (is_night and kitchen_temp >= 18) }}"
+            - "{{ asic_is_online }}"
+            - "{{ not asic_power_is_off }}"
+          sequence:
+            - service: script.safe_asic_shutdown
+
+        # === УСЛОВИЕ ДЛЯ ВКЛЮЧЕНИЯ ПО ПОГОДЕ И Температуре на кухне ===
+        - alias: "Решение: ВКЛЮЧИТЬ ASIC (по погоде или температуре на кухне)"
+          conditions:
+            - condition: trigger
+              id: "weather_check"          
+            - condition: or
+              conditions:
+                # 🌡 Группа 1: Ниже порога уличной температуры
+                - "{{ (not is_night and outdoor_temp < 15) or (is_night and outdoor_temp < 10) }}"
+                # 🌡 Группа 2: Ниже порога температуры на кухне
+                - "{{ (not is_night and kitchen_temp < 20) or (is_night and kitchen_temp < 18) }}"              
+            - "{{ asic_is_online }}"
+            - "{{ asic_power_is_off }}"
+          sequence:
+            - service: script.safe_asic_startup
+
+        # === РУЧНОЕ ВКЛЮЧЕНИЕ ===
+        - alias: "Ручное включение (через switch)"
+          conditions:
+            - condition: trigger
+              id: "manual_on"
+            #  ФИЛЬТРАЦИЯ ТОЛЬКО РУЧНЫХ ДЕЙСТВИЙ
+            - condition: template
+              value_template: "{{ trigger.from_state.context.user_id is not none }}" 
+              # Дополнительные условия для безопасности
+            - condition: template
+              value_template: "{{ asic_is_online }}"
+            - condition: template
+              value_template: "{{ asic_power_is_off }}"                
+          sequence:
+            - service: script.safe_asic_startup
+
+        # === РУЧНОЕ ВЫКЛЮЧЕНИЕ (долгосрочное) ===
+        - alias: "Ручное выключение (прошло 30 мин)"
+          conditions:
+            - condition: trigger
+              id: "manual_off"
+            #  ФИЛЬТРАЦИЯ ТОЛЬКО РУЧНЫХ ДЕЙСТВИЙ
+            - condition: template
+              value_template: "{{ trigger.from_state.context.user_id is not none }}"  
+          sequence:
+            - service: script.safe_asic_shutdown
+
+        # === РУЧНОЕ ВКЛЮЧЕНИЕ ЧЕРЕЗ АВТОМАТ===
+        - alias: "Ручное включение (через автомат)"
+          conditions:
+            - condition: trigger
+              id: "asic_online"
+              # Дополнительные условия для безопасности
+            - condition: template
+              value_template: "{{ asic_power_is_off }}"  
+          sequence:
+            - service: script.safe_asic_startup
+
+        # По умолчанию ничего не делаем
+      default: []

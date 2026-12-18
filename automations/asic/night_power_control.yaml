@@ -1,0 +1,137 @@
+- alias: '🌙 Ночной режим: Установка лимита мощности ASIC'
+  id: night_power_control
+  description: 'Выполняется координатором для установки ночных значений мощности.'
+  trigger:
+    - platform: event
+      event_type: CALL_NIGHT_POWER_CONTROL
+  mode: single
+  actions:
+    - alias: '📥 Получить текущие данные и рассчитать правила'
+      variables:
+        outdoor_temp: "{{ state_attr('sensor.weather_summary', 'hour_3_temperature') | float(-99) }}"
+        voltage_stable: "{{ states('sensor.whatsminer_192_168_1_39_input_voltage') | float(0) }}"
+        offset: "{{ states('input_number.night_power_offset') | float(2000) | round(0) }}"
+        current_power_limit: "{{ states('sensor.whatsminer_192_168_1_39_power_limit') | int(0) }}"
+        current_power_mode: "{{ states('sensor.whatsminer_power_mode_status') | default('unknown') | lower }}"
+        selected_power_mode: "unknown"
+        selected_power_limit: 0
+        power_rules_night:
+          p0a: "{{ max(9900 - offset, 1000) }}"
+          p0b: "{{ max(7700 - offset, 1000) }}"
+          p1:  "{{ max(7700 - offset, 1000) }}"
+          p2:  "{{ max(6500 - offset, 1000) }}"
+          p3:  "{{ max(5500 - offset, 1000) }}"
+          p4:  "{{ max(4500 - offset, 1000) }}"
+          p5:  "{{ max(3500 - offset, 1000) }}"
+          p6:  "{{ max(2500 - offset, 1000) }}"
+          p7:  "{{ max(1500 - offset, 1000) }}"
+          p8:  "{{ max(1000 - offset, 1000) }}"
+
+    - alias: '⚙️ Выбор целевых значений по правилам'
+      choose:
+        - conditions:
+            - "{{ outdoor_temp <= -15 }}"
+            - "{{ voltage_stable >= 380 }}"
+          sequence:
+            - variables:
+                selected_power_mode: "high"
+                selected_power_limit: "{{ power_rules_night.p0a | int }}"
+        - conditions:
+            - "{{ outdoor_temp <= -15 }}"
+            - "{{ voltage_stable < 380 }}"
+          sequence:
+            - variables:
+                selected_power_mode: "normal"
+                selected_power_limit: "{{ power_rules_night.p0b | int }}"
+        - conditions: "{{ -15 < outdoor_temp <= -10 }}"
+          sequence:
+            - variables:
+                selected_power_mode: "normal"
+                selected_power_limit: "{{ power_rules_night.p1 | int }}"
+        - conditions: "{{ -10 < outdoor_temp <= -5 }}"
+          sequence:
+            - variables:
+                selected_power_mode: "normal"
+                selected_power_limit: "{{ power_rules_night.p2 | int }}"
+        - conditions: "{{ -5 < outdoor_temp <= 0 }}"
+          sequence:
+            - variables:
+                selected_power_mode: "normal"
+                selected_power_limit: "{{ power_rules_night.p3 | int }}"
+        - conditions: "{{ 0 < outdoor_temp <= 5 }}"
+          sequence:
+            - variables:
+                selected_power_mode: "low"
+                selected_power_limit: "{{ power_rules_night.p4 | int }}"
+        - conditions: "{{ 5 < outdoor_temp <= 10 }}"
+          sequence:
+            - variables:
+                selected_power_mode: "low"
+                selected_power_limit: "{{ power_rules_night.p5 | int }}"
+        - conditions: "{{ 10 < outdoor_temp <= 15 }}"
+          sequence:
+            - variables:
+                selected_power_mode: "low"
+                selected_power_limit: "{{ power_rules_night.p6 | int }}"
+        - conditions: "{{ 15 < outdoor_temp <= 20 }}"
+          sequence:
+            - variables:
+                selected_power_mode: "low"
+                selected_power_limit: "{{ power_rules_night.p7 | int }}"
+        - conditions: "{{ outdoor_temp > 20 }}"
+          sequence:
+            - variables:
+                selected_power_mode: "low"
+                selected_power_limit: "{{ power_rules_night.p8 | int }}"
+      default:
+        - variables:
+            selected_power_mode: "low"
+            selected_power_limit: 1000
+
+    - alias: '🔄 Проверка необходимости изменения'
+      variables:
+        needs_update: >-
+          {% set threshold = 10 %}
+          {% set power_diff = (selected_power_limit | int - current_power_limit | int) | abs %}
+          {% set mode_changed = selected_power_mode != current_power_mode %}
+          {{ power_diff > threshold or mode_changed }}
+        operation_name: >-
+          {% if needs_update %}
+            🌒 Лимит мощности изменён
+          {% else %}
+            🌒 Лимит мощности не изменён
+          {% endif %}
+
+# Сохранение ЦЕЛЕВОГО лимита ...
+    - alias: '💾 Сохранение ЦЕЛЕВОГО лимита (точка восстановления)'
+      service: input_number.set_value
+      target:
+        entity_id: input_number.asic_target_power_limit
+      data:
+        value: "{{ selected_power_limit }}"
+
+    - service: input_text.set_value
+      target:
+        entity_id: input_text.asic_target_power_mode
+      data:
+        value: "{{ selected_power_mode }}"
+
+    - alias: '⚡ Применение новых параметров (если нужно)'
+      if:
+        - condition: template
+          value_template: "{{ needs_update }}"
+      then:
+        - service: script.set_asic_power_limit
+          data:
+            power_mode: "{{ selected_power_mode }}"
+            power_limit: "{{ selected_power_limit }}"
+
+    - alias: '📤 Отправка уведомления'
+      service: script.send_asic_notification
+      data:
+        operation_name: "{{ operation_name }}"
+        mode_prefix: "[Ночь]"
+        power_limit: "{{ selected_power_limit }}"
+        power_mode: "{{ selected_power_mode }}"
+        voltage: "{{ voltage_stable }}"
+        forecast_temp: "{{ outdoor_temp }}"

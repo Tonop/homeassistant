@@ -1,0 +1,45 @@
+# automations/asic/power_coordinator.yaml
+- alias: '🧠 Координатор: Управление дневным/ночным режимом ASIC'
+  id: power_coordinator
+  description: 'Запускается в заданные часы и определяет активный режим.'
+  triggers:
+    - trigger: time
+      at: "00:00:00"
+    - trigger: time
+      at: "03:00:00"
+    - trigger: time
+      at: "05:00:00"
+    - trigger: time
+      at: "09:00:00"
+    - trigger: time
+      at: "12:00:00"
+    - trigger: time
+      at: "15:00:00"
+    - trigger: time
+      at: "18:00:00"
+    - trigger: time
+      at: "21:00:00"
+  mode: single
+  actions:
+    - alias: '🔍 Определить режим и запустить сценарий'
+      sequence:
+        - variables:
+            current_hour: "{{ now().hour }}"
+            is_night: "{{ (current_hour >= 21) or (current_hour < 5) }}"
+
+        - choose:
+            - conditions:
+                - condition: template
+                  value_template: "{{ is_night }}"
+              sequence:
+                - alias: '🌙 Запуск ночного сценария'
+                  service: automation.trigger
+                  target:
+                    entity_id: automation.night_power_control
+
+            - conditions: []
+              sequence:
+                - alias: '☀️ Запуск дневного сценария'
+                  service: automation.trigger
+                  target:
+                    entity_id: automation.day_power_control

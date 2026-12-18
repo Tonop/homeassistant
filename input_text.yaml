@@ -1,0 +1,5 @@
+asic_target_power_mode:
+  name: "Целевой режим мощности ASIC"
+  initial: "normal"
+  mode: text
+  icon: 'mdi:target'

@@ -1,0 +1,53 @@
+#scripts/asic/emergency_asic_pause.yaml
+emergency_asic_pause:
+  alias: "⏸️ Аварийная пауза ASIC (15 минут)"
+  description: "Безопасное выключение ASIC на 15 минут при критических ошибках питания"
+  fields:
+    reason:
+      description: "Причина паузы"
+      example: "power_errors_5_in_30min"
+      default: "unknown"
+    error_count:
+      description: "Количество зафиксированных ошибок"
+      example: 5
+      default: 0
+    current_power:
+      description: "Текущая мощность перед паузой"
+      example: 1800
+      default: 0
+
+  sequence:
+    - alias: "📝 Аудит: запись в системный лог"
+      service: system_log.write
+      data:
+        logger: custom.asic_protection
+        level: "critical"
+        message: >
+          [EMERGENCY PAUSE] Причина: {{ reason }}, 
+          Ошибок: {{ error_count }}, 
+          Мощность перед паузой: {{ current_power }} Вт
+
+    - alias: "📤 Уведомление о начале аварийной паузы"
+      service: script.send_asic_notification
+      data:
+        operation_name: "⏸️ Аварийная пауза (питание)"
+        mode_prefix: "[ЗАЩИТА]"
+        power_limit: "{{ current_power }}"
+        current_temp: "{{ error_count }}"  # Используем для отображения количества ошибок
+
+    - alias: "⚡ Безопасное выключение питания"
+      service: script.safe_asic_shutdown
+
+    - alias: "⏳ Пауза 15 минут"
+      delay:
+        minutes: 15
+
+    - alias: "📝 Аудит: завершение паузы"
+      service: system_log.write
+      data:
+        logger: custom.asic_protection
+        level: "info"
+        message: "Аварийная пауза завершена. Возобновление работы ASIC."
+
+    - alias: "✅ Безопасный запуск после паузы"
+      service: script.safe_asic_startup

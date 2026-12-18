@@ -1,0 +1,42 @@
+# scripts/asic/set_power_limit.yaml
+set_asic_power_limit:
+  alias: '🔧 Установка лимита мощности ASIC'
+  description: 'Устанавливает режим работы и лимит мощности для Whatsminer.'
+  fields:
+    power_mode:
+      description: 'Режим работы майнера (high, normal, low)'
+      example: 'normal'
+    power_limit:
+      description: 'Целевой лимит мощности в ваттах'
+      example: 7700
+  variables:
+    expected_mode: "{{ power_mode }}"
+    check_interval: 5
+    max_attempts: 12
+  sequence:
+    - alias: '🔄 Переключение режима работы (power_mode)'
+      service: select.select_option
+      target:
+        entity_id: select.whatsminer_192_168_1_39_power_mode
+      data:
+        option: "{{ power_mode }}"
+
+    - alias: '⏱️ Ожидание, пока режим не станет "{{ power_mode }}" (макс. 60 сек)'
+      repeat:
+        while:
+          - condition: template
+            value_template: "{{ (states('sensor.whatsminer_power_mode_status') | lower) == expected_mode and repeat.index <= max_attempts }}"
+        sequence:
+          - delay:
+              seconds: "{{ check_interval }}"
+
+    - alias: '✅ Финальная проверка: режим применен'
+      condition: template
+      value_template: "{{ (states('sensor.whatsminer_power_mode_status') | lower) == power_mode }}" #нужно проверять select.whatsminer_192_168_1_39_power_mode, но для этого нужно сперва исправить его сохранения состояния, т.к. он всегда возвращается на normal
+
+    - alias: '⚡ Установка целевого лимита мощности'
+      service: number.set_value
+      target:
+        entity_id: number.whatsminer_192_168_1_39_power_limit_set
+      data:
+        value: "{{ power_limit }}"

@@ -1,0 +1,127 @@
+#automations/asic/power_error_protection.yaml
+- alias: "📉 Защита от ошибок питания ASIC"
+  id: power_error_protection
+  description: "Снижает мощность при ≥5 критических ошибок питания за 30 минут или выключает на 15 мин при минимальной мощности"
+  trigger:
+    - platform: state
+      entity_id: sensor.whatsminer_error_history
+      id: "error_history_changed"
+
+  mode: queued
+  max: 3
+  max_exceeded: silent
+
+  action:
+    - alias: "🛡️ Защита от частых срабатываний (макс. 1 раз в 10 минут)"
+      condition: template
+      value_template: >
+        {% set last_triggered = state_attr('automation.power_error_protection', 'last_triggered') | string %}
+        {% set safe_time = last_triggered if last_triggered not in ('None', 'unknown', 'unavailable', '') else '1970-01-01 00:00:00' %}
+        {% set last_ts = as_timestamp(safe_time) | default(0) | int %}
+        {% set now_ts = as_timestamp(now()) | int %}
+        {{ (now_ts - last_ts) > 600 }}
+
+    - alias: "🔍 Проверка базовых условий безопасности"
+      condition:
+        - condition: state
+          entity_id: switch.whatsminer_power_control
+          state: "on"
+          for:
+            minutes: 5
+        - condition: numeric_state
+          entity_id: number.whatsminer_192_168_1_39_power_limit_set
+          above: 0
+
+    - alias: "📥 Подсчёт критических ошибок питания за 30 минут"
+      variables:
+        error_history: "{{ state_attr('sensor.whatsminer_error_history', 'history') | default([]) }}"
+        cutoff_timestamp: "{{ (now().timestamp() - 1800) | int }}"  # 30 минут = 1800 сек
+        power_errors: >
+          {{ error_history 
+             | selectattr('category', '==', 'power') 
+             | selectattr('critical', '==', true) 
+             | selectattr('timestamp', '>=', cutoff_timestamp) 
+             | list | length }}
+
+    - alias: "🔍 Проверка порога ошибок (≥5 за 30 минут)"
+      condition: template
+      value_template: "{{ power_errors | int >= 5 }}"
+
+    - alias: "📥 Получение текущих параметров мощности"
+      variables:
+        current_power: "{{ states('number.whatsminer_192_168_1_39_power_limit_set') | float(0) }}"
+        current_mode: "{{ states('select.whatsminer_192_168_1_39_power_mode') | default('unknown') }}"
+
+    - alias: "⚡ Выбор действия в зависимости от текущей мощности"
+      choose:
+        # === СЦЕНАРИЙ 1: Мощность уже минимальная (≤1000 Вт) → аварийная пауза ===
+        - alias: "Аварийная пауза: мощность ≤1000 Вт"
+          conditions:
+            - condition: template
+              value_template: "{{ current_power <= 1000 }}"
+          sequence:
+            - alias: "📝 Аудит: запись критического события"
+              service: system_log.write
+              data:
+                logger: custom.asic_protection
+                level: "critical"
+                message: >
+                  [CRITICAL] Обнаружено {{ power_errors }} ошибок питания за 30 мин. 
+                  Текущая мощность: {{ current_power }} Вт (минимальная). 
+                  Запуск аварийной паузы на 15 минут.
+
+            - alias: "⏸️ Запуск аварийной паузы"
+              service: script.emergency_asic_pause
+              data:
+                reason: "power_errors_{{ power_errors }}_in_30min"
+                error_count: "{{ power_errors }}"
+                current_power: "{{ current_power | int }}"
+
+        # === СЦЕНАРИЙ 2: Мощность >1500 Вт → снижение на 15% ===
+        - alias: "Снижение мощности: >1500 Вт"
+          conditions:
+            - condition: template
+              value_template: "{{ current_power > 1500 }}"
+          sequence:
+            - alias: "📥 Расчёт нового лимита (-15%, минимум 1000 Вт)"
+              variables:
+                reduction_percent: 0.15
+                reduced_power: "{{ (current_power * (1 - reduction_percent)) | round(0) | int }}"
+                new_power: "{{ [reduced_power, 1000] | max }}"
+
+            - alias: "📝 Аудит: запись события снижения мощности"
+              service: system_log.write
+              data:
+                logger: custom.asic_protection
+                level: "warning"
+                message: >
+                  [POWER REDUCTION] Обнаружено {{ power_errors }} ошибок питания за 30 мин. 
+                  Снижение мощности: {{ current_power }} Вт → {{ new_power }} Вт (-{{ (reduction_percent * 100) | int }}%).
+
+            - alias: "⚡ Применение нового лимита мощности"
+              service: script.set_asic_power_limit
+              data:
+                power_mode: "{{ current_mode }}"
+                power_limit: "{{ new_power }}"
+
+            - alias: "📤 Уведомление о снижении мощности"
+              service: script.send_asic_notification
+              data:
+                operation_name: "⚡ Снижение мощности (защита)"
+                mode_prefix: "[ЗАЩИТА]"
+                power_limit: "{{ new_power }}"
+                power_mode: "{{ current_mode }}"
+                current_temp: "{{ power_errors }}"  # Отображаем количество ошибок
+                chip_temp: "{{ states('sensor.whatsminer_192_168_1_39_chip_temperature_max') | float(0) }}"
+                psu_temp: "{{ states('sensor.whatsminer_192_168_1_39_psu_temperature') | float(0) }}"
+
+      default:
+        - alias: "⚠️ Неизвестное состояние — логирование для анализа"
+          service: system_log.write
+          data:
+            logger: custom.asic_protection
+            level: "error"
+            message: >
+              [UNKNOWN STATE] power_errors={{ power_errors }}, 
+              current_power={{ current_power }}, 
+              trigger={{ trigger.entity_id }}

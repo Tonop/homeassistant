@@ -1,0 +1,94 @@
+#automations/asic/power_recovery_on_stability.yaml
+- alias: "📈 Восстановление мощности к целевому лимиту"
+  id: power_recovery_on_stability
+  description: "Постепенно повышает мощность к ЦЕЛЕВОМУ лимиту после снижения защитой от ошибок"
+  trigger:
+    - platform: time_pattern
+      hours: "*"
+      minutes: 10
+      id: "hourly_recovery"
+
+  mode: single
+  max_exceeded: silent
+
+  action:
+    - alias: "🛡️ Защита от частых срабатываний (макс. 1 раз в час)"
+      condition: template
+      value_template: >
+        {% set last_triggered = state_attr('automation.power_recovery_on_stability', 'last_triggered') | string %}
+        {% set safe_time = last_triggered if last_triggered not in ('None', 'unknown', 'unavailable', 'none', '') else '1970-01-01 00:00:00' %}
+        {% set last_ts = as_timestamp(safe_time) | default(0) | int %}
+        {% set now_ts = as_timestamp(now()) | int %}
+        {{ (now_ts - last_ts) > 3600 }}
+
+    - alias: "🔍 Проверка базовых условий"
+      condition:
+        - condition: state
+          entity_id: switch.whatsminer_power_control
+          state: "on"
+          for:
+            minutes: 5
+        - condition: template
+          value_template: "{{ states('sensor.whatsminer_power_state') != 'off' }}"
+
+    - alias: "📥 Сбор данных"
+      variables:
+        current_power: "{{ states('number.whatsminer_192_168_1_39_power_limit_set') | float(0) }}"
+        target_power: "{{ states('input_number.asic_target_power_limit') | float(5500) }}"
+        target_mode: "{{ states('input_text.asic_target_power_mode') | default('normal') }}"
+        voltage: "{{ states('sensor.whatsminer_192_168_1_39_input_voltage') | float(0) }}"
+        chip_temp: "{{ states('sensor.whatsminer_192_168_1_39_chip_temperature_max') | float(999) }}"
+        psu_temp: "{{ states('sensor.whatsminer_192_168_1_39_psu_temperature') | float(999) }}"
+        error_history: "{{ state_attr('sensor.whatsminer_error_history', 'history') | default([]) }}"
+        cutoff: "{{ (now().timestamp() - 3600) | int }}"
+        power_errors: >
+          {{ error_history 
+             | selectattr('category', '==', 'power') 
+             | selectattr('critical', '==', true) 
+             | selectattr('timestamp', '>=', cutoff) 
+             | list | length | int }}
+
+    - alias: "🔍 Проверка стабильности для восстановления"
+      condition:
+        - condition: template
+          value_template: "{{ power_errors == 0 }}"
+        - condition: template
+          value_template: "{{ chip_temp <= 65 and psu_temp <= 55 }}"
+        - condition: template
+          value_template: "{{ voltage >= 340 }}"
+        - condition: template
+          value_template: "{{ current_power < (target_power - 50) }}"  # Есть куда расти
+
+    - alias: "⚡ Расчёт нового лимита (+15%, но ≤ целевого)"
+      variables:
+        proposed_power: "{{ (current_power * 1.15) | round(0) | int }}"
+        new_power: "{{ [proposed_power | int, target_power | int, 7700] | min }}"
+        recovery_percent: "{{ ((new_power - current_power) / (target_power - current_power) * 100) | round(1) }}"
+
+    - alias: "📝 Аудит восстановления"
+      service: system_log.write
+      data:
+        logger: custom.asic_recovery
+        level: "info"
+        message: >
+          [RECOVERY] Восстановление к целевому лимиту {{ target_power }} Вт.
+          Текущий: {{ current_power }} Вт → Новый: {{ new_power }} Вт (+{{ recovery_percent }}% пути).
+
+    - alias: "⚡ Применение восстановленного лимита"
+      service: script.set_asic_power_limit
+      data:
+        power_mode: "{{ target_mode }}"
+        power_limit: "{{ new_power }}"
+
+    - alias: "📤 Уведомление о восстановлении"
+      service: script.send_asic_notification
+      data:
+        operation_name: "📈 Восстановление мощности"
+        mode_prefix: "[ВОССТАНОВЛЕНИЕ]"
+        power_limit: "{{ new_power }}"
+        power_mode: "{{ target_mode }}"
+        voltage: "{{ voltage }}"
+        forecast_temp: "{{ state_attr('sensor.weather_summary', 'hour_3_temperature') | float(-99) }}"
+        chip_temp: "{{ chip_temp }}"
+        psu_temp: "{{ psu_temp }}"
+        current_temp: "{{ recovery_percent }}"  # % восстановления пути к цели
