@@ -2,6 +2,8 @@
   description: >
     Отправляет универсальное уведомление о состоянии дома
     при включении и выключении режима имитации присутствия.
+    Триггерит по изменению состояния самого автоматизации
+    и по вкл/выкл света в ванной (как индикатор работы цикла).
   id: notify_presence_simulation
   mode: single
   trigger:
@@ -13,6 +15,14 @@
       entity_id: automation.imitatsiia_prisutstviia_vannaia
       to: "off"
       id: "off"
+    - platform: state
+      entity_id: switch.vannaia_ventiliator_i_svet_2
+      to: "on"
+      id: "light_on"
+    - platform: state
+      entity_id: switch.vannaia_ventiliator_i_svet_2
+      to: "off"
+      id: "light_off"
   condition: []
   action:
     - choose:
@@ -34,4 +44,22 @@
                 event_name: "🏠 Имитация присутствия: выключение"
                 event_icon: "mdi:home-off"
                 event_details: "Режим завершён"
+        - conditions:
+            - condition: trigger
+              id: "light_on"
+          sequence:
+            - service: script.send_home_notification
+              data:
+                event_name: "🏠 Имитация присутствия: свет в ванной включён"
+                event_icon: "mdi:lightbulb-on"
+                event_details: "Цикл имитации активен"
+        - conditions:
+            - condition: trigger
+              id: "light_off"
+          sequence:
+            - service: script.send_home_notification
+              data:
+                event_name: "🏠 Имитация присутствия: свет в ванной выключен"
+                event_icon: "mdi:lightbulb-off"
+                event_details: "Цикл имитации: пауза 25 мин"
       default: []
