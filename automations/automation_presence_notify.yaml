@@ -2,8 +2,8 @@
   description: >
     Отправляет универсальное уведомление о состоянии дома
     при включении и выключении режима имитации присутствия.
-    Триггерит по изменению состояния самого автоматизации
-    и по вкл/выкл света в ванной (как индикатор работы цикла).
+    Триггерит по изменению состояния automation и по вкл/выкл света
+    в ванной, но только когда режим имитации активен (person not_home).
   id: notify_presence_simulation
   mode: single
   trigger:
@@ -23,7 +23,10 @@
       entity_id: switch.vannaia_ventiliator_i_svet_2
       to: "off"
       id: "light_off"
-  condition: []
+  condition:
+    - condition: state
+      entity_id: person.zwaver
+      state: "not_home"
   action:
     - choose:
         - conditions:
