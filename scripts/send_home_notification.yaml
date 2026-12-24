@@ -1,0 +1,155 @@
+# scripts/send_home_notification.yaml
+send_home_notification:
+  alias: '📤 Универсальное уведомление о состоянии дома'
+  description: >
+    Единый скрипт для всех типов событий дома.
+    Собирает данные о температуре, влажности, состоянии выключателей
+    и отправляет уведомление на TV, телефон, persistent notification и Telegram.
+  fields:
+    event_name:
+      description: 'Название события (обязательно)'
+      example: 'Имитация присутствия: включение'
+    event_icon:
+      description: 'Иконка события (опционально)'
+      example: 'mdi:home-eye'
+      default: 'mdi:home'
+    event_details:
+      description: 'Детали события (опционально)'
+      example: 'Ванная: каждые 30 мин, 5 мин свет'
+      default: ''
+    indoor_temperature:
+      description: 'Температура в доме (опционально, иначе берётся из сенсора)'
+      example: 22.5
+      default: null
+    indoor_humidity:
+      description: 'Влажность в доме (опционально, иначе берётся из сенсора)'
+      example: 45.0
+      default: null
+    light_switches:
+      description: 'Состояние выключателей света (список entity_id, опционально)'
+      example: 'switch.vannaia_ventiliator_i_svet_2'
+      default: null
+    fan_switches:
+      description: 'Состояние выключателей вентиляторов (список entity_id, опционально)'
+      example: 'switch.vannaia_ventiliator_i_svet_1'
+      default: null
+
+  sequence:
+    - variables:
+        # === Защита входных параметров ===
+        safe_event_name: "{{ event_name | default('Событие: ⊘') | trim }}"
+        safe_event_icon: "{{ event_icon | default('mdi:home') | trim }}"
+        safe_event_details: "{{ event_details | default('') | trim }}"
+
+        # === Данные дома (если не переданы — берём из сенсоров) ===
+        final_indoor_temp: >
+          {% if indoor_temperature | default(none) != none %}
+            {{ indoor_temperature | float(0) }}
+          {% else %}
+            {{ states('sensor.datchik_temperatury_i_vlazhnosti_air_temperature') | float(0) }}
+          {% endif %}
+
+        final_indoor_humidity: >
+          {% if indoor_humidity | default(none) != none %}
+            {{ indoor_humidity | float(0) }}
+          {% else %}
+            {{ states('sensor.datchik_temperatury_i_vlazhnosti_humidity') | float(0) }}
+          {% endif %}
+
+        # === Улица ===
+        outdoor_temp: "{{ state_attr('weather.forecast_home_assistant', 'temperature') | float(0) }}"
+        outdoor_condition: "{{ states('weather.forecast_home_assistant') | default('unknown') }}"
+        weather_humidity: >
+          {% set v = state_attr('sensor.weather_summary', 'now_humidity') %}
+          {{ v | float(0) if v not in ('', 'unknown', 'unavailable') else 0 }}
+
+        # === Состояние выключателей света ===
+        light_switches: >
+          {% if light_switches | default(none) != none %}
+            {% set sw = light_switches %}
+          {% else %}
+            {% set sw = ['switch.vannaia_ventiliator_i_svet_2'] %}
+          {% endif %}
+          {% set result = [] %}
+          {% for eid in sw %}
+            {% set state = states(eid) %}
+            {% set name = eid.split('.')[1] | replace('vannaia_ventiliator_i_svet_2', 'Свет (ванная)') | replace('vannaia_ventiliator_i_svet_1', 'Вентилятор (ванная)') | replace('vannaia_ventiliator_i_svet', 'Ванная (вентилятор+свет)') %}
+            {% set _ = result.append(name ~ ': ' ~ state) %}
+          {% endfor %}
+          {{ result }}
+
+        # === Состояние выключателей вентиляторов ===
+        fan_switches: >
+          {% if fan_switches | default(none) != none %}
+            {% set sw = fan_switches %}
+          {% else %}
+            {% set sw = ['switch.vannaia_ventiliator_i_svet_1'] %}
+          {% endif %}
+          {% set result = [] %}
+          {% for eid in sw %}
+            {% set state = states(eid) %}
+            {% set name = eid.split('.')[1] | replace('vannaia_ventiliator_i_svet_1', 'Вентилятор (ванная)') | replace('vannaia_ventiliator_i_svet', 'Ванная (вентилятор+свет)') %}
+            {% set _ = result.append(name ~ ': ' ~ state) %}
+          {% endfor %}
+          {{ result }}
+
+        # === Состояние дома (person) ===
+        person_state: "{{ states('person.zwaver') | default('unknown') }}"
+
+        # === Режим (день/ночь/вечер) ===
+        time_mode: >
+          {% if is_state('binary_sensor.night', 'on') %} 🌙 Ночь
+          {% elif is_state('binary_sensor.late_evening', 'on') %} 🌆 Поздний вечер
+          {% elif is_state('binary_sensor.early_evening', 'on') %} 🌅 Ранний вечер
+          {% elif is_state('binary_sensor.late_morning', 'on') %} ☀️ Позднее утро
+          {% elif is_state('binary_sensor.early_morning', 'on') %} 🌄 Раннее утро
+          {% else %} ⊘ Неизвестно
+          {% endif %}
+
+        # === Формирование заголовка ===
+        title: >
+          {{ safe_event_name }} | {{ time_mode }} | {{ now().strftime('%H:%M') }}
+
+        # === Формирование сообщения ===
+        message_parts: >
+          {{
+            [
+              "🌡 Dom: " + (final_indoor_temp | round(1) | string) + "°C, " + (final_indoor_humidity | round | string) + "%",
+              "🌡 Улица: " + (outdoor_temp | round(1) | string) + "°C, " + outdoor_condition,
+              "👤 Zwaver: " + person_state
+            ] +
+            light_switches +
+            fan_switches +
+            (["📝 " + safe_event_details] if safe_event_details else [])
+          }}
+        message: "{{ message_parts | join(', ') }}"
+
+    # === Уведомление на TV — только если включён ===
+    - choose:
+        - conditions:
+            - condition: state
+              entity_id: media_player.lg_webos_tv_oled55a2rla
+              state: "playing"
+          sequence:
+            - service: notify.lg_webos_tv_oled55a2rla
+              data:
+                title: "{{ title }}"
+                message: "{{ message }}"
+
+    # === Уведомление на телефон и в интерфейс — всегда ===
+    - service: notify.mobile_app_iphone_james
+      data:
+        title: "{{ title }}"
+        message: "{{ message }}"
+
+    - service: notify.persistent_notification
+      data:
+        title: "{{ title }}"
+        message: "{{ message }}"
+
+    # === Уведомление в Telegram чат ===
+    - service: notify.send_message
+      data:
+        title: "{{ title }}"
+        message: "{{ message }}"
+        entity_id: notify.myhomeassistantbot_herle_burzui_1876900696

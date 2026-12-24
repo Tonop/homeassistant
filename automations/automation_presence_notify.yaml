@@ -1,0 +1,37 @@
+- alias: "Уведомление: Имитация присутствия"
+  description: >
+    Отправляет универсальное уведомление о состоянии дома
+    при включении и выключении режима имитации присутствия.
+  id: notify_presence_simulation
+  mode: single
+  trigger:
+    - platform: state
+      entity_id: automation.imitatsiia_prisutstviia_vannaia
+      to: "on"
+      id: "on"
+    - platform: state
+      entity_id: automation.imitatsiia_prisutstviia_vannaia
+      to: "off"
+      id: "off"
+  condition: []
+  action:
+    - choose:
+        - conditions:
+            - condition: trigger
+              id: "on"
+          sequence:
+            - service: script.send_home_notification
+              data:
+                event_name: "🏠 Имитация присутствия: включение"
+                event_icon: "mdi:home-eye"
+                event_details: "Ванная: каждые 30 мин, 5 мин свет"
+        - conditions:
+            - condition: trigger
+              id: "off"
+          sequence:
+            - service: script.send_home_notification
+              data:
+                event_name: "🏠 Имитация присутствия: выключение"
+                event_icon: "mdi:home-off"
+                event_details: "Режим завершён"
+      default: []
