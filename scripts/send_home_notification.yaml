@@ -70,13 +70,13 @@ send_home_notification:
           {% else %}
             {% set sw = ['switch.vannaia_ventiliator_i_svet_2'] %}
           {% endif %}
-          {% set result = [] %}
+          {% set ns = namespace(items=[]) %}
           {% for eid in sw %}
             {% set state = states(eid) %}
             {% set name = eid.split('.')[1] | replace('vannaia_ventiliator_i_svet_2', 'Свет (ванная)') | replace('vannaia_ventiliator_i_svet_1', 'Вентилятор (ванная)') | replace('vannaia_ventiliator_i_svet', 'Ванная (вентилятор+свет)') %}
-            {% set _ = result.append(name ~ ': ' ~ state) %}
+            {% set ns.items = ns.items + [name ~ ': ' ~ state] %}
           {% endfor %}
-          {{ result }}
+          {{ ns.items }}
 
         # === Состояние выключателей вентиляторов ===
         fan_switches: >
@@ -85,13 +85,13 @@ send_home_notification:
           {% else %}
             {% set sw = ['switch.vannaia_ventiliator_i_svet_1'] %}
           {% endif %}
-          {% set result = [] %}
+          {% set ns = namespace(items=[]) %}
           {% for eid in sw %}
             {% set state = states(eid) %}
             {% set name = eid.split('.')[1] | replace('vannaia_ventiliator_i_svet_1', 'Вентилятор (ванная)') | replace('vannaia_ventiliator_i_svet', 'Ванная (вентилятор+свет)') %}
-            {% set _ = result.append(name ~ ': ' ~ state) %}
+            {% set ns.items = ns.items + [name ~ ': ' ~ state] %}
           {% endfor %}
-          {{ result }}
+          {{ ns.items }}
 
         # === Состояние дома (person) ===
         person_state: "{{ states('person.zwaver') | default('unknown') }}"
